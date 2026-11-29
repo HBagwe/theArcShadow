@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: dalal-street-market-agent
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m market_agent.main --bot
+    plan: free
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
