@@ -269,7 +269,6 @@ class StockScanner:
                     })
 
             except Exception as e:
-                # Silently continue on single ticker parsing issue
                 continue
 
         # Sort by score descending and take top picks
@@ -375,6 +374,8 @@ class StockScanner:
                 verdict = "HOLD / NEUTRAL ⚪"
                 bias = "Rangebound"
 
+            tv_url = f"https://www.tradingview.com/chart/?symbol=NSE%3A{base_name}"
+
             return {
                 "symbol": base_name,
                 "company_name": info.get("shortName", base_name),
@@ -396,6 +397,7 @@ class StockScanner:
                 "high_52w": high_52w,
                 "low_52w": low_52w,
                 "vol_ratio": vol_ratio,
+                "tv_url": tv_url,
                 "signals": signals
             }
 
@@ -413,12 +415,14 @@ class StockScanner:
         if intraday:
             lines.append("⚡ *TOP INTRADAY PICKS (Today)*\n")
             for idx, idea in enumerate(intraday[:2], 1):
+                tv_link = f"https://www.tradingview.com/chart/?symbol=NSE%3A{idea['symbol']}"
                 lines.append(f"*{idx}. {idea['symbol']}* — `{idea['type']}`")
                 lines.append(f"• *Entry:* ₹{idea['entry']:,.2f}")
                 lines.append(f"• *Stop-Loss (SL):* ₹{idea['sl']:,.2f}")
                 lines.append(f"• *Target 1:* ₹{idea['target1']:,.2f}  |  *Target 2:* ₹{idea['target2']:,.2f}")
                 lines.append(f"• *Risk:Reward:* `{idea['rr']}`  |  *RSI:* `{idea['rsi']}`")
                 lines.append(f"• *Setup Rationale:* _{idea['trigger']}_")
+                lines.append(f"• *TradingView Chart:* [Open Live Chart ↗]({tv_link})")
                 lines.append("")
 
         # Swing Setups
@@ -426,12 +430,14 @@ class StockScanner:
         if swing:
             lines.append("🏄 *TOP SWING TRADE IDEAS (2–10 Days)*\n")
             for idx, idea in enumerate(swing[:2], 1):
+                tv_link = f"https://www.tradingview.com/chart/?symbol=NSE%3A{idea['symbol']}"
                 lines.append(f"*{idx}. {idea['symbol']}* — `{idea['type']}`")
                 lines.append(f"• *Buy Range:* ₹{idea['entry']:,.2f}")
                 lines.append(f"• *Trailing SL:* ₹{idea['sl']:,.2f}")
                 lines.append(f"• *Target 1:* ₹{idea['target1']:,.2f}  |  *Target 2:* ₹{idea['target2']:,.2f}")
                 lines.append(f"• *Expected Horizon:* _{idea['holding']}_")
                 lines.append(f"• *Technical Catalyst:* _{idea['trigger']}_")
+                lines.append(f"• *TradingView Chart:* [Open Live Chart ↗]({tv_link})")
                 lines.append("")
 
         if not intraday and not swing:
@@ -449,6 +455,7 @@ class StockScanner:
             f"🔍 *STOCK TECHNICAL DOSSIER: {data['symbol']}*",
             f"🏢 _{data['company_name']} ({data['sector']})_\n",
             f"💰 *Current Price:* ₹{data['price']:,.2f} ({data['change_pct']:+.2f}%)",
+            f"📈 *TradingView Chart:* [Open Live Chart ↗]({data.get('tv_url', '')})\n",
             f"🎖️ *AI Verdict:* *{data['verdict']}*",
             f"🧭 *Market Bias:* `{data['bias']}`\n",
             "📊 *Technical Indicators:*",

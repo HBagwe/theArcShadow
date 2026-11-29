@@ -12,6 +12,7 @@ from market_agent.ai_analyst import AIMarketAnalyst
 from market_agent.telegram_bot import TelegramMarketBot
 from market_agent.whatsapp_notifier import WhatsAppNotifier
 from market_agent.scheduler import MarketScheduler
+from market_agent.options_engine import OptionsTradingEngine
 
 
 class CloudHealthCheckHandler(BaseHTTPRequestHandler):
@@ -21,7 +22,7 @@ class CloudHealthCheckHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
-        self.wfile.write(b'{"status": "ok", "agent": "market_agent", "version": "1.0.0"}')
+        self.wfile.write(b'{"status": "ok", "agent": "market_agent", "version": "1.1.0"}')
 
     def do_HEAD(self):
         self.send_response(200)
@@ -44,23 +45,27 @@ def start_health_check_server(port: int):
 
 
 def run_full_report():
-    """Generates and prints the complete daily Dalal Street & Global report."""
+    """Generates and prints the complete daily Dalal Street, Options & Global report."""
     print("=" * 60)
-    print("🚀 GENERATING DAILY GLOBAL & INDIAN MARKET INTELLIGENCE REPORT")
+    print("🚀 GENERATING DAILY GLOBAL, INDIAN MARKET & OPTIONS REPORT")
     print("=" * 60)
 
     news_eng = MarketNewsEngine()
     scanner = StockScanner()
     analyst = AIMarketAnalyst()
+    options_eng = OptionsTradingEngine()
 
-    print("\n[1/3] Fetching Global Market Snapshot & Commodities...")
+    print("\n[1/4] Fetching Global Market Snapshot & Commodities...")
     snap = news_eng.get_global_market_snapshot()
 
-    print("[2/3] Fetching Financial News & Corporate Triggers...")
+    print("[2/4] Fetching Financial News & Corporate Triggers...")
     news = news_eng.get_latest_news()
 
-    print("[3/3] Running Quantitative Technical Scanner on Indian Universe...")
+    print("[3/4] Running Quantitative Technical Scanner on Indian Equities...")
     ideas = scanner.scan_universe()
+
+    print("[4/4] Calculating Indian Index Options & Volatility Pulse...")
+    opt_overview = options_eng.get_all_indices_options_overview()
 
     print("\n" + "=" * 60)
     briefing = analyst.generate_premarket_briefing(snap, news, ideas)
@@ -69,6 +74,10 @@ def run_full_report():
     print("\n" + "-" * 60)
     trade_text = scanner.format_trade_ideas_text(ideas)
     print(trade_text)
+
+    print("\n" + "-" * 60)
+    options_text = options_eng.format_options_overview_text(opt_overview)
+    print(options_text)
     print("=" * 60)
 
 
@@ -79,12 +88,27 @@ def main():
     parser.add_argument(
         "--report", "--briefing",
         action="store_true",
-        help="Generate and display full Daily Pre-Market Briefing & Trade Ideas"
+        help="Generate and display full Daily Pre-Market Briefing, Trade Ideas & Options Setup"
     )
     parser.add_argument(
         "--broadcast",
         action="store_true",
         help="Broadcast daily morning briefing to all subscribed Telegram chats"
+    )
+    parser.add_argument(
+        "--options",
+        action="store_true",
+        help="Display Indian Index Options Pulse (Nifty, Bank Nifty, Fin Nifty, Sensex) + VIX"
+    )
+    parser.add_argument(
+        "--options-index",
+        type=str,
+        help="Display strike ladder & real-time entry/exit signals for an index (e.g. NIFTY or BANKNIFTY)"
+    )
+    parser.add_argument(
+        "--fnonews",
+        action="store_true",
+        help="Display latest F&O / Derivatives market news"
     )
     parser.add_argument(
         "--market",
@@ -134,6 +158,21 @@ def main():
         print("📢 Triggering manual broadcast to all Telegram subscribers...")
         res = bot.broadcast_daily_briefing()
         print(f"Broadcast complete: {res}")
+
+    elif args.options:
+        opt = OptionsTradingEngine()
+        overview = opt.get_all_indices_options_overview()
+        print(opt.format_options_overview_text(overview))
+
+    elif args.options_index:
+        opt = OptionsTradingEngine()
+        res = opt.analyze_index_options(args.options_index)
+        print(opt.format_index_options_text(res))
+
+    elif args.fnonews:
+        opt = OptionsTradingEngine()
+        news = opt.get_options_news()
+        print(opt.format_fno_news_text(news))
 
     elif args.market:
         news_eng = MarketNewsEngine()
@@ -188,6 +227,10 @@ def main():
         scanner = StockScanner(universe=["RELIANCE.NS", "TCS.NS", "BEL.NS"])
         ideas = scanner.scan_universe()
         print(f"✅ Stock Scanner functional ({len(ideas.get('intraday', []))} Intraday, {len(ideas.get('swing', []))} Swing)")
+
+        options_eng = OptionsTradingEngine()
+        nifty_opt = options_eng.analyze_index_options("NIFTY")
+        print(f"✅ Options Engine functional (NIFTY Spot: {nifty_opt.get('spot_price')}, ATM: {nifty_opt.get('atm_strike')})")
 
         bot = TelegramMarketBot()
         status = bot.test_connection()

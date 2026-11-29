@@ -1,100 +1,52 @@
-# 🌐 Dalal Street & Global Market AI Agent
+# 🌐 Dalal Street, Options Trading & Global Market AI Agent
 
-An automated, intelligent market intelligence agent and daily trading copilot. It tracks global macro indices (US, Europe, Asia, Commodities, Currencies), scans financial news, performs quantitative technical analysis on Indian equities (NSE), and generates high-probability **Intraday** and **Swing** trade setups with strict risk-to-reward ratios, stop-losses, and profit targets.
+An automated, intelligent market intelligence agent and daily trading copilot. It tracks global macro indices (US, Europe, Asia, Commodities, Currencies), scans financial & F&O news, performs quantitative technical analysis on Indian equities (NSE), generates high-probability **Intraday & Swing** trade setups, and provides **Indian Index Options (CE/PE)** strike price ladders with real-time Entry/Exit levels and direct **TradingView** chart links.
 
 ---
 
 ## ⚡ Core Features
 
-1. **Global Macro Pulse & Sentiment Gauge**:
+1. **Indian Index Options Trading Engine (NSE & BSE)**:
+   - **Supported Indices**: NIFTY 50, BANK NIFTY, FIN NIFTY, BSE SENSEX.
+   - **India VIX Volatility Regime**: Gauges option pricing dynamics (Low VIX, Normal VIX, High VIX) and suggests optimal option buyer vs option seller strategies.
+   - **Strike Price Ladders**: Calculates ATM (At-The-Money), ITM 1 & 2 (In-The-Money with Delta ~0.60–0.70), and OTM strikes.
+   - **Real-Time Entry & Exit Setups**:
+     - Directional Call (CE) or Put (PE) bias based on 20 EMA, RSI, and CPR/Pivot support & resistance.
+     - Exact spot entry trigger condition.
+     - Estimated option premium entry price.
+     - Strict Stop-Loss (-25% premium risk or spot pivot breach).
+     - Target 1 (1:1.5) and Target 2 (1:2.5+).
+     - Trailing SL and risk management rules.
+   - **Direct TradingView Chart Links**: 1-click links to open interactive charts for any index or stock!
+
+2. **Global Macro Pulse & Sentiment Gauge**:
    - Real-time tracking of Wall Street (S&P 500, Nasdaq, Dow Jones), Asian indices (Nikkei 225, Hang Seng), European bourses (FTSE 100, DAX), Commodities (Brent Crude, Gold), and Currencies (USD/INR, US 10Y Yield).
    - Real-time Global Sentiment calculation (`Strongly Bullish`, `Mildly Bullish`, `Neutral`, `Bearish`).
 
-2. **Dalal Street Technical Scanner (NSE)**:
-   - Evaluates multi-timeframe moving averages (20, 50, 200 EMA).
-   - Momentum oscillators (RSI-14, MACD crossover).
-   - Volatility and institutional volume surges (> 1.3x 20-day Average Volume).
-   - Central Pivot Range (CPR) width & Classic Pivot Points (R1, R2, S1, S2, Previous Day High/Low).
+3. **Dalal Street Technical Scanner (NSE)**:
+   - Evaluates multi-timeframe moving averages (20, 50, 200 EMA), RSI (14), MACD, and volume surges (> 1.3x 20-day Average Volume).
+   - Central Pivot Range (CPR) width & Classic Pivot Points (R1, R2, S1, S2, PDH, PDL).
    - **Intraday Momentum Setups**: Breakout / breakdown trades near PDH/PDL with tight risk-reward (1:1.5 to 1:2.5).
-   - **Swing Trading Setups**: 20/50 EMA pullback bounces and multi-week breakout setups for 3–10 day holding periods.
-
-3. **Multi-Model AI Intelligence Memo**:
-   - Integrates with **Google Gemini** (`gemini-2.5-flash`) or **OpenAI** (`gpt-4o-mini`).
-   - Built-in **Zero-Cost Quantitative Synthesizer**: Works out of the box even without any external API keys!
+   - **Swing Trading Setups**: 20/50 EMA pullback bounces and multi-week breakout setups (3–10 day holding periods).
 
 4. **Multi-Channel Delivery & Automated Daily Scheduler**:
-   - **Telegram Bot**: Interactive commands (`/start`, `/market`, `/news`, `/trade`, `/stock`, `/briefing`, `/subscribe`).
+   - **Telegram Bot**: Interactive commands (`/options`, `/options NIFTY`, `/trade`, `/stock`, `/market`, `/briefing`, `/fnonews`).
    - **Automated Morning Briefing**: Sends report directly to your phone every trading day at **08:30 AM IST** (before Indian market opens at 09:15 AM).
-   - **WhatsApp Dispatcher**: Compatible with Twilio WhatsApp API & terminal simulator mode.
-   - **CLI / Terminal Mode**: Run reports and stock deep-dives on demand.
+   - **Cloud Deployment Ready**: Runs 24/7 on Render or via GitHub Actions.
 
 ---
 
-## 🚀 Quick Start Guide
-
-### 1. Fast Command-Line Usage
-
-Run any of the following commands from your terminal:
-
-```bash
-# Generate today's complete Global Pre-Market Briefing & Trade Ideas
-./.venv/bin/python -m market_agent.main --report
-
-# Scan Indian universe for Top Intraday & Swing picks
-./.venv/bin/python -m market_agent.main --trade
-
-# Deep technical inspection of any specific stock (e.g. RELIANCE, TRENT, TCS)
-./.venv/bin/python -m market_agent.main --stock TRENT
-
-# View global markets snapshot (Wall St, Asia, Crude, USDINR)
-./.venv/bin/python -m market_agent.main --market
-
-# View latest financial headlines
-./.venv/bin/python -m market_agent.main --news
-```
-
----
-
-### 2. Setting Up Your Telegram Bot (Receive Alerts on Your Phone)
-
-1. Open Telegram and search for `@BotFather`.
-2. Send `/newbot` and follow the instructions to create your bot and choose a username (e.g., `MyMarketCopilotBot`).
-3. BotFather will provide an API token (e.g., `7812345678:AAH...`).
-4. Open the `.env` file in this directory and paste the token:
-   ```env
-   TELEGRAM_BOT_TOKEN=7812345678:AAH_your_token_here
-   ```
-5. Launch the Telegram Bot and background scheduler:
-   ```bash
-   ./.venv/bin/python -m market_agent.main --bot
-   ```
-6. Open your bot on Telegram, press **Start** (or send `/start`), and send `/subscribe` to register for daily 08:30 AM IST briefings!
-
----
-
-### 3. Adding AI Models (Gemini / OpenAI - Optional)
-
-The agent runs fully functional out of the box using its built-in quantitative analytical engine. To unlock enhanced natural language synthesis, add your preferred key to `.env`:
-
-```env
-# Google Gemini (Free at: https://aistudio.google.com/)
-GEMINI_API_KEY=your_gemini_key_here
-
-# OpenAI (Optional)
-OPENAI_API_KEY=your_openai_key_here
-```
-
----
-
-### 4. Telegram Bot Commands Reference
+## 📱 Telegram Bot Commands Reference
 
 | Command | Action |
 |---|---|
-| `/start` or `/help` | Displays feature menu and instructions |
+| `/options` | All Indian Indices Options Overview (Nifty, Bank Nifty, Fin Nifty, Sensex) + VIX & TradingView charts |
+| `/options <INDEX>` | Deep strike ladder (ATM/ITM/OTM), CE/PE entry condition, SL, targets (e.g. `/options NIFTY` or `/options BANKNIFTY`) |
+| `/fnonews` | Latest Options & Derivatives (F&O) news with story links |
+| `/trade` | Today's top high-probability Intraday & Swing stock picks with TradingView links |
+| `/stock <TICKER>` | Full technical dossier for any stock (e.g. `/stock RELIANCE` or `/stock TRENT`) |
 | `/market` | Global markets table (US, Asia, Europe, Crude, Gold, USD/INR) |
-| `/trade` | Today's top high-probability Intraday & Swing stock picks |
 | `/news` | Top Dalal Street and Global financial headlines |
-| `/stock <TICKER>` | Full technical dossier for any stock (e.g. `/stock RELIANCE`) |
 | `/briefing` | Comprehensive AI Pre-Market Morning Intelligence Memo |
 | `/subscribe` | Subscribe current chat to automatic daily 8:30 AM IST alerts |
 | `/unsubscribe` | Stop automated notifications |
@@ -102,9 +54,22 @@ OPENAI_API_KEY=your_openai_key_here
 
 ---
 
-### 5. Automated Schedule
+## 🚀 Quick Start & CLI Usage
 
-The built-in `apscheduler` is preconfigured for the Indian trading week:
-- **Active Days**: Monday through Friday
-- **Trigger Time**: `08:30 AM IST`
-- **Delivery**: Broadcasts the complete Pre-Market Briefing and Trade Setups to all subscribed Telegram chats and configured WhatsApp numbers before the 09:15 AM market opening bell.
+```bash
+# Display Options pulse across all Indian indices
+./.venv/bin/python -m market_agent.main --options
+
+# Deep strike price analysis and entry/exit for Nifty or Bank Nifty
+./.venv/bin/python -m market_agent.main --options-index NIFTY
+./.venv/bin/python -m market_agent.main --options-index BANKNIFTY
+
+# View latest F&O / Derivatives news
+./.venv/bin/python -m market_agent.main --fnonews
+
+# Generate full daily morning report (Global + Equities + Options)
+./.venv/bin/python -m market_agent.main --report
+
+# Scan Indian universe for top stock picks
+./.venv/bin/python -m market_agent.main --trade
+```

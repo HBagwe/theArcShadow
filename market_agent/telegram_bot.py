@@ -1,6 +1,8 @@
 """
 Telegram Bot for Global & Indian Market Agent.
 Provides interactive commands and automated daily morning market dispatches.
+Includes complete Options Trading Engine (NIFTY, BANK NIFTY, FIN NIFTY, SENSEX),
+live TradingView chart links, and real-time Entry/Exit signals.
 """
 import time
 import requests
@@ -13,6 +15,7 @@ from market_agent.config import (
 from market_agent.market_news import MarketNewsEngine
 from market_agent.stock_scanner import StockScanner
 from market_agent.ai_analyst import AIMarketAnalyst
+from market_agent.options_engine import OptionsTradingEngine
 
 
 class TelegramMarketBot:
@@ -24,6 +27,7 @@ class TelegramMarketBot:
         self.news_engine = MarketNewsEngine()
         self.stock_scanner = StockScanner()
         self.analyst = AIMarketAnalyst()
+        self.options_engine = OptionsTradingEngine()
         self.subscribers = load_subscribers()
 
     def is_configured(self) -> bool:
@@ -41,12 +45,12 @@ class TelegramMarketBot:
             return {"ok": False, "error": str(e)}
 
     def send_message(self, chat_id: str | int, text: str, parse_mode: str = "Markdown") -> bool:
-        """Sends a message to a Telegram chat, handling 4096 character chunking."""
+        """Sends a message to a Telegram chat, handling 4000 character chunking."""
         if not self.is_configured():
             print(f"[Telegram Mock] To chat {chat_id}:\n{text}")
             return False
 
-        max_len = 4000
+        max_len = 3900
         chunks = [text[i:i + max_len] for i in range(0, len(text), max_len)]
 
         for chunk in chunks:
@@ -55,7 +59,7 @@ class TelegramMarketBot:
                     "chat_id": chat_id,
                     "text": chunk,
                     "parse_mode": parse_mode,
-                    "disable_web_page_preview": True
+                    "disable_web_page_preview": False
                 }
                 res = requests.post(f"{self.base_url}/sendMessage", json=payload, timeout=15)
                 data = res.json()
@@ -75,15 +79,17 @@ class TelegramMarketBot:
             print("No subscribers registered for daily morning briefing.")
             return {"sent": 0, "total": 0}
 
-        print("Generating Daily Pre-Market Briefing & Trade Ideas...")
+        print("Generating Daily Pre-Market Briefing, Trade Ideas & Options Setup...")
         snap = self.news_engine.get_global_market_snapshot()
         news = self.news_engine.get_latest_news()
         ideas = self.stock_scanner.scan_universe()
+        options_overview = self.options_engine.get_all_indices_options_overview()
 
         briefing = self.analyst.generate_premarket_briefing(snap, news, ideas)
         trade_text = self.stock_scanner.format_trade_ideas_text(ideas)
+        options_text = self.options_engine.format_options_overview_text(options_overview)
 
-        full_report = f"{briefing}\n\n---\n\n{trade_text}"
+        full_report = f"{briefing}\n\n---\n\n{trade_text}\n\n---\n\n{options_text}"
 
         success_count = 0
         for chat_id in list(self.subscribers):
@@ -105,20 +111,41 @@ class TelegramMarketBot:
         if cmd in ["/start", "/help"]:
             welcome = (
                 "🤖 *Welcome to Antigravity Global & Indian Market Agent!*\n\n"
-                "Your daily AI-powered market copilot providing macro analysis, "
-                "Dalal Street intelligence, and actionable stock trade setups.\n\n"
+                "Your daily AI-powered market copilot for Stocks, Global Macro, and **Index Options Trading**.\n\n"
                 "📌 *Available Commands:*\n"
+                "• `/options` — Indian Index Options Overview (Nifty, Bank Nifty, Fin Nifty, Sensex) + VIX & TradingView charts\n"
+                "• `/options <INDEX>` — Deep strike price ladder (ATM/ITM/OTM) & real-time Entry/Exit signals (e.g. `/options NIFTY` or `/options BANKNIFTY`)\n"
+                "• `/fnonews` — Latest Options & Derivatives (F&O) market news\n"
+                "• `/trade` — Today's top Intraday & Swing stock picks (NSE) with TradingView links\n"
+                "• `/stock <SYMBOL>` — Deep AI technical dossier (e.g. `/stock RELIANCE` or `/stock TRENT`)\n"
                 "• `/market` — Instant Global & Indian market snapshot\n"
-                "• `/trade` — Today's top Intraday & Swing stock picks (NSE)\n"
                 "• `/news` — Top global & Dalal Street financial headlines\n"
-                "• `/stock <SYMBOL>` — Deep AI technical dossier (e.g. `/stock RELIANCE`)\n"
                 "• `/briefing` — Complete AI Pre-Market Morning Intelligence Memo\n"
-                "• `/subscribe` — Receive daily morning briefing automatically at 8:30 AM\n"
-                "• `/unsubscribe` — Stop automated daily notifications\n"
+                "• `/subscribe` — Receive daily morning briefing automatically at 08:30 AM IST\n"
+                "• `/unsubscribe` — Stop automated notifications\n"
                 "• `/status` — Bot status & subscriber count\n\n"
-                "💡 _Tip: Try typing `/stock TRENT` or `/market` right now!_"
+                "💡 _Tip: Try sending `/options NIFTY` or `/options BANKNIFTY` right now!_"
             )
             self.send_message(chat_id, welcome)
+
+        elif cmd in ["/options", "/fno"]:
+            if args:
+                index_name = args[0].upper()
+                self.send_message(chat_id, f"⚡ Calculating strike ladder & option signals for *{index_name}*...")
+                res = self.options_engine.analyze_index_options(index_name)
+                msg = self.options_engine.format_index_options_text(res)
+                self.send_message(chat_id, msg)
+            else:
+                self.send_message(chat_id, "⏳ Fetching Indian Index Options pulse & India VIX...")
+                overview = self.options_engine.get_all_indices_options_overview()
+                msg = self.options_engine.format_options_overview_text(overview)
+                self.send_message(chat_id, msg)
+
+        elif cmd in ["/fnonews", "/optionsnews"]:
+            self.send_message(chat_id, "📰 Scanning latest F&O and Derivatives market news...")
+            fno_news = self.options_engine.get_options_news(limit=5)
+            msg = self.options_engine.format_fno_news_text(fno_news)
+            self.send_message(chat_id, msg)
 
         elif cmd == "/market":
             self.send_message(chat_id, "⏳ Fetching live global market data...")
@@ -163,7 +190,7 @@ class TelegramMarketBot:
             self.send_message(
                 chat_id,
                 "✅ *Subscribed Successfully!*\n\n"
-                "You will receive the complete **Pre-Market Briefing & Trade Ideas** "
+                "You will receive the complete **Pre-Market Briefing, Trade Ideas & Options Setup** "
                 "every trading day at **08:30 AM IST** before the Indian market opens."
             )
 
@@ -179,9 +206,10 @@ class TelegramMarketBot:
         elif cmd == "/status":
             self.subscribers = load_subscribers()
             msg = (
-                f"🟢 *Agent Status:* Online & Active\n"
+                f"🟢 *Agent Status:* Online & Active (Render Cloud)\n"
                 f"👥 *Total Subscribers:* {len(self.subscribers)}\n"
                 f"⏰ *Morning Schedule:* 08:30 AM IST (Mon-Fri)\n"
+                f"⚡ *Features Enabled:* Global Macro, NSE Stock Scanner, Options Trading Engine\n"
                 f"🧠 *AI Engine:* {'Gemini' if self.analyst.client_gemini else ('OpenAI' if self.analyst.client_openai else 'Quantitative Rule-Based Engine')}"
             )
             self.send_message(chat_id, msg)
@@ -193,10 +221,6 @@ class TelegramMarketBot:
         """Runs the Telegram bot in long-polling mode."""
         if not self.is_configured():
             print("⚠️ TELEGRAM_BOT_TOKEN is not configured in .env.")
-            print("To run the bot on Telegram:")
-            print("1. Open Telegram and search for '@BotFather'")
-            print("2. Send '/newbot' and follow prompts to get your bot token")
-            print("3. Add TELEGRAM_BOT_TOKEN=your_token_here into .env")
             return
 
         print("🤖 Starting Telegram Market Bot polling...")
