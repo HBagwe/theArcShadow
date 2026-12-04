@@ -1,13 +1,15 @@
 """
 Telegram Bot for Global & Indian Market Agent.
 Provides interactive inline buttons, real-time opportunity radar,
-sector heatmap, options trading engine, and automated daily dispatches.
+sector heatmap, options trading engine, Global Market Deep Insights,
+Daily US Stock Picks (NYSE/NASDAQ), and automated daily dispatches.
 """
 import time
 import requests
 from typing import Optional, List, Dict, Any
 from market_agent.config import (
     TELEGRAM_BOT_TOKEN,
+    US_STOCKS_UNIVERSE,
     load_subscribers,
     save_subscribers
 )
@@ -17,10 +19,11 @@ from market_agent.ai_analyst import AIMarketAnalyst
 from market_agent.options_engine import OptionsTradingEngine
 from market_agent.sector_tracker import SectorTracker
 from market_agent.realtime_scanner import RealtimeMarketScanner
+from market_agent.us_market_scanner import USGlobalMarketEngine
 
 
 class TelegramMarketBot:
-    """Telegram Bot interface with Inline Keyboards & Real-time Scanners."""
+    """Telegram Bot interface with Inline Keyboards & Global/US/India Scanners."""
 
     def __init__(self, token: Optional[str] = None):
         self.token = token or TELEGRAM_BOT_TOKEN
@@ -31,6 +34,7 @@ class TelegramMarketBot:
         self.options_engine = OptionsTradingEngine()
         self.sector_tracker = SectorTracker()
         self.realtime_scanner = RealtimeMarketScanner()
+        self.us_global_engine = USGlobalMarketEngine()
         self.subscribers = load_subscribers()
 
     def is_configured(self) -> bool:
@@ -102,7 +106,11 @@ class TelegramMarketBot:
         return {
             "inline_keyboard": [
                 [
-                    {"text": "⚡ Top Stock Picks", "callback_data": "cmd_trade"},
+                    {"text": "🇮🇳 India Stock Picks", "callback_data": "cmd_trade"},
+                    {"text": "🇺🇸 US Stock Picks", "callback_data": "cmd_us"}
+                ],
+                [
+                    {"text": "🌍 Global Insights", "callback_data": "cmd_global"},
                     {"text": "🔥 Real-Time Radar", "callback_data": "cmd_radar"}
                 ],
                 [
@@ -111,36 +119,46 @@ class TelegramMarketBot:
                 ],
                 [
                     {"text": "🗺️ Sector Heatmap", "callback_data": "cmd_sectors"},
-                    {"text": "🌐 Global Macro", "callback_data": "cmd_market"}
+                    {"text": "🌐 Macro Pulse", "callback_data": "cmd_market"}
                 ],
                 [
-                    {"text": "📰 Latest News", "callback_data": "cmd_news"},
-                    {"text": "🌅 Pre-Market Memo", "callback_data": "cmd_briefing"}
+                    {"text": "📰 Market News", "callback_data": "cmd_news"},
+                    {"text": "🌅 Morning Memo", "callback_data": "cmd_briefing"}
                 ],
                 [
-                    {"text": "🛎️ Subscribe Daily 08:30 AM Alerts", "callback_data": "cmd_subscribe"}
+                    {"text": "🛎️ Subscribe Daily Alerts (India + US)", "callback_data": "cmd_subscribe"}
                 ]
             ]
         }
 
     def broadcast_daily_briefing(self) -> Dict[str, Any]:
-        """Generates and dispatches daily pre-market report to all subscribers."""
+        """Generates and dispatches daily morning report (India + Global + US summary) to all subscribers."""
         self.subscribers = load_subscribers()
         if not self.subscribers:
             print("No subscribers registered for daily morning briefing.")
             return {"sent": 0, "total": 0}
 
-        print("Generating Complete Morning Intelligence Memo & Setups...")
+        print("Generating Complete Morning Intelligence Memo (India + Global + US)...")
         snap = self.news_engine.get_global_market_snapshot()
         news = self.news_engine.get_latest_news()
         ideas = self.stock_scanner.scan_universe()
         options_overview = self.options_engine.get_all_indices_options_overview()
+        global_insights = self.us_global_engine.get_global_insights()
+        us_scan = self.us_global_engine.scan_us_stocks()
 
         briefing = self.analyst.generate_premarket_briefing(snap, news, ideas)
         trade_text = self.stock_scanner.format_trade_ideas_text(ideas)
         options_text = self.options_engine.format_options_overview_text(options_overview)
+        global_text = self.us_global_engine.format_global_insights_text(global_insights)
+        us_text = self.us_global_engine.format_us_picks_text(us_scan)
 
-        full_report = f"{briefing}\n\n---\n\n{trade_text}\n\n---\n\n{options_text}"
+        full_report = (
+            f"{briefing}\n\n---\n\n"
+            f"{trade_text}\n\n---\n\n"
+            f"{options_text}\n\n---\n\n"
+            f"{global_text}\n\n---\n\n"
+            f"{us_text}"
+        )
         menu = self.get_main_menu_keyboard()
 
         success_count = 0
@@ -149,6 +167,33 @@ class TelegramMarketBot:
                 success_count += 1
 
         print(f"Daily Briefing dispatched to {success_count}/{len(self.subscribers)} subscribers.")
+        return {"sent": success_count, "total": len(self.subscribers)}
+
+    def broadcast_us_market_briefing(self) -> Dict[str, Any]:
+        """Generates and dispatches US Pre-Market & Global Insights briefing to all subscribers."""
+        self.subscribers = load_subscribers()
+        if not self.subscribers:
+            print("No subscribers registered for US market briefing.")
+            return {"sent": 0, "total": 0}
+
+        print("Generating US Wall Street Pre-Market & Global Insights Dispatch...")
+        global_insights = self.us_global_engine.get_global_insights()
+        us_scan = self.us_global_engine.scan_us_stocks()
+        us_news = self.us_global_engine.get_us_news(limit=4)
+
+        global_text = self.us_global_engine.format_global_insights_text(global_insights)
+        us_text = self.us_global_engine.format_us_picks_text(us_scan)
+        news_text = self.us_global_engine.format_us_news_text(us_news)
+
+        full_report = f"{global_text}\n\n---\n\n{us_text}\n\n---\n\n{news_text}"
+        menu = self.get_main_menu_keyboard()
+
+        success_count = 0
+        for chat_id in list(self.subscribers):
+            if self.send_message(chat_id, full_report, reply_markup=menu):
+                success_count += 1
+
+        print(f"US Pre-Market Briefing dispatched to {success_count}/{len(self.subscribers)} subscribers.")
         return {"sent": success_count, "total": len(self.subscribers)}
 
     def calculate_position_size(self, capital: float, risk_pct: float, entry: float, sl: float) -> str:
@@ -202,12 +247,45 @@ class TelegramMarketBot:
 
         if cmd in ["/start", "/help", "cmd_menu"]:
             welcome = (
-                "🤖 *Welcome to Antigravity Dalal Street & Global Intelligence Copilot!*\n\n"
-                "Your institutional-grade market agent for real-time stock breakouts, "
-                "options trading, sector rotation, and global macro analysis.\n\n"
+                "🤖 *Welcome to Antigravity Global, US & Indian Market Copilot!*\n\n"
+                "Your institutional-grade market agent for **Indian Equities & Options**, "
+                "**Global Stock Market Insights**, and **Daily US Stock Picks (NYSE/NASDAQ)**.\n\n"
+                "📌 *New Global & US Commands:*\n"
+                "• `/global` — Global markets deep insights (Americas, Europe, Asia, VIX, DXY, Yields)\n"
+                "• `/us` — Daily US stock market picks (Momentum & Swing setups in USD) + US Sectors\n"
+                "• `/usstock <SYMBOL>` — Deep US stock dossier (e.g. `/usstock NVDA`, `/usstock AAPL`)\n"
+                "• `/usnews` — Latest Wall Street & Fed news\n\n"
                 "👇 *Tap any quick-action button below or type a command:*"
             )
             self.send_message(chat_id, welcome, reply_markup=self.get_main_menu_keyboard())
+
+        elif cmd in ["/global", "/insights", "cmd_global"]:
+            self.send_message(chat_id, "🌍 Analyzing Americas, Europe, Asia-Pacific, Yields, DXY & VIX...")
+            insights = self.us_global_engine.get_global_insights()
+            msg = self.us_global_engine.format_global_insights_text(insights)
+            self.send_message(chat_id, msg, reply_markup=self.get_main_menu_keyboard())
+
+        elif cmd in ["/us", "/usstocks", "/usa", "cmd_us"]:
+            self.send_message(chat_id, "🇺🇸 Scanning NYSE & NASDAQ for today's top US momentum & swing setups...")
+            scan = self.us_global_engine.scan_us_stocks()
+            msg = self.us_global_engine.format_us_picks_text(scan)
+            self.send_message(chat_id, msg, reply_markup=self.get_main_menu_keyboard())
+
+        elif cmd in ["/usstock", "/us_stock"]:
+            if not args:
+                self.send_message(chat_id, "⚠️ Please provide a US stock ticker. Example: `/usstock NVDA` or `/usstock AAPL`")
+                return
+            ticker = args[0].upper()
+            self.send_message(chat_id, f"🇺🇸 Fetching Wall Street technical & fundamental dossier for *{ticker}*...")
+            res = self.us_global_engine.analyze_us_stock(ticker)
+            msg = self.us_global_engine.format_us_single_stock_text(res)
+            self.send_message(chat_id, msg, reply_markup=self.get_main_menu_keyboard())
+
+        elif cmd in ["/usnews", "/wallstreet"]:
+            self.send_message(chat_id, "📰 Fetching latest Wall Street & US stock headlines...")
+            news = self.us_global_engine.get_us_news(limit=6)
+            msg = self.us_global_engine.format_us_news_text(news)
+            self.send_message(chat_id, msg, reply_markup=self.get_main_menu_keyboard())
 
         elif cmd in ["/radar", "cmd_radar"]:
             self.send_message(chat_id, "🔍 Scanning live news catalysts & institutional volume breakouts...")
@@ -260,7 +338,7 @@ class TelegramMarketBot:
             self.send_message(chat_id, msg, reply_markup=self.get_main_menu_keyboard())
 
         elif cmd in ["/news", "cmd_news"]:
-            self.send_message(chat_id, "⏳ Scanning latest financial news...")
+            self.send_message(chat_id, "⏳ Scanning latest Global, US & Indian financial news...")
             news = self.news_engine.get_latest_news()
             msg = self.news_engine.format_news_text(news, max_items=4)
             self.send_message(chat_id, msg, reply_markup=self.get_main_menu_keyboard())
@@ -295,11 +373,26 @@ class TelegramMarketBot:
 
         elif cmd == "/stock":
             if not args:
-                self.send_message(chat_id, "⚠️ Please provide a stock ticker. Example: `/stock RELIANCE` or `/stock TRENT`")
+                self.send_message(chat_id, "⚠️ Please provide a stock ticker. Example: `/stock RELIANCE` or `/stock NVDA`")
                 return
             ticker = args[0].upper()
+            # Smart auto-routing: if ticker is in US_STOCKS_UNIVERSE, analyze as US stock directly
+            if ticker in US_STOCKS_UNIVERSE:
+                self.send_message(chat_id, f"🇺🇸 Analyzing US stock *{ticker}*...")
+                res = self.us_global_engine.analyze_us_stock(ticker)
+                msg = self.us_global_engine.format_us_single_stock_text(res)
+                self.send_message(chat_id, msg, reply_markup=self.get_main_menu_keyboard())
+                return
+
             self.send_message(chat_id, f"⏳ Analyzing technical indicators & levels for *{ticker}*...")
             analysis = self.stock_scanner.analyze_single_stock(ticker)
+            # Fallback to US ticker if NSE ticker isn't found
+            if "error" in analysis and not ticker.endswith((".NS", ".BO")):
+                us_res = self.us_global_engine.analyze_us_stock(ticker)
+                if "error" not in us_res:
+                    msg = self.us_global_engine.format_us_single_stock_text(us_res)
+                    self.send_message(chat_id, msg, reply_markup=self.get_main_menu_keyboard())
+                    return
             msg = self.stock_scanner.format_single_stock_text(analysis)
             self.send_message(chat_id, msg, reply_markup=self.get_main_menu_keyboard())
 
@@ -310,8 +403,9 @@ class TelegramMarketBot:
             self.send_message(
                 chat_id,
                 "✅ *Subscribed Successfully!*\n\n"
-                "You will receive the complete **Pre-Market Briefing, Trade Ideas & Options Setup** "
-                "every trading day at **08:30 AM IST** before the Indian market opens.",
+                "You will automatically receive:\n"
+                "1. 🌅 **08:30 AM IST (Mon–Fri):** India Pre-Market, Options & Global Overnight Memo\n"
+                "2. 🇺🇸 **07:15 PM IST (Mon–Fri):** Wall Street Pre-Open, Global Insights & Daily US Stock Picks",
                 reply_markup=self.get_main_menu_keyboard()
             )
 
@@ -320,7 +414,7 @@ class TelegramMarketBot:
             if str(chat_id) in self.subscribers:
                 self.subscribers.remove(str(chat_id))
                 save_subscribers(self.subscribers)
-                self.send_message(chat_id, "👋 You have been unsubscribed from the daily morning briefing.")
+                self.send_message(chat_id, "👋 You have been unsubscribed from automated daily briefings.")
             else:
                 self.send_message(chat_id, "ℹ️ You are not currently subscribed.")
 
@@ -329,8 +423,9 @@ class TelegramMarketBot:
             msg = (
                 f"🟢 *Agent Status:* Online & Active (Render Cloud)\n"
                 f"👥 *Total Subscribers:* {len(self.subscribers)}\n"
-                f"⏰ *Morning Schedule:* 08:30 AM IST (Mon-Fri)\n"
-                f"⚡ *Features Enabled:* Inline UI, Real-time Radar, Sector Heatmap, Options Engine\n"
+                f"⏰ *India Schedule:* 08:30 AM IST (Mon-Fri)\n"
+                f"🇺🇸 *US Pre-Market Schedule:* 07:15 PM IST (Mon-Fri)\n"
+                f"⚡ *Features Enabled:* Global Insights, US Stock Scanner, NSE Scanner, Options Engine, Real-time Radar, Sector Heatmap\n"
                 f"🧠 *AI Engine:* {'Gemini' if self.analyst.client_gemini else ('OpenAI' if self.analyst.client_openai else 'Quantitative Rule-Based Engine')}"
             )
             self.send_message(chat_id, msg, reply_markup=self.get_main_menu_keyboard())
@@ -344,7 +439,7 @@ class TelegramMarketBot:
             print("⚠️ TELEGRAM_BOT_TOKEN is not configured in .env.")
             return
 
-        print("🤖 Starting Telegram Market Bot polling (with Inline Buttons)...")
+        print("🤖 Starting Telegram Market Bot polling (India + US + Global Markets)...")
         offset = 0
         while True:
             try:

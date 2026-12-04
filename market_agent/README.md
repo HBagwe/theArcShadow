@@ -1,38 +1,37 @@
-# 🌐 Dalal Street, Options Trading & Global Market AI Agent
+# 🌐 Global, US & Dalal Street Stock Market AI Agent
 
-An institutional-grade market intelligence agent and daily trading copilot. It tracks global macro indices (US, Europe, Asia, Commodities, Currencies), scans financial & F&O news, performs quantitative technical analysis on Indian equities (NSE), generates high-probability **Intraday & Swing** trade setups, provides **Indian Index Options (CE/PE)** strike price ladders, and features a **Real-Time Opportunity Radar**, **Sector Rotation Heatmap**, **Interactive Telegram Inline Buttons**, and direct **TradingView** chart links.
+An institutional-grade market intelligence agent and daily trading copilot. It tracks global stock markets (Americas, Europe, Asia-Pacific, India, Commodities, Yields, VIX, DXY, Crypto), generates deep **Global Market Insights**, scans both **Indian Equities (NSE)** and **US Equities (NYSE/NASDAQ)** for daily high-probability trade setups, provides **Indian Index Options (CE/PE)** strike price ladders, and features a **Real-Time Opportunity Radar**, **Sector Rotation Heatmap**, **Interactive Telegram Inline Buttons**, and direct **TradingView** chart links.
 
 ---
 
 ## ⚡ Core Institutional Features
 
-1. **Interactive Inline Keyboard Interface**:
-   - Modern Telegram UI with 1-tap interactive inline buttons for instant navigation without needing to type commands:
-     - `[⚡ Top Stock Picks]` `[🔥 Real-Time Radar]`
+1. **Global Stock Markets Deep Insights (`/global`)**:
+   - Tracks Americas (`S&P 500`, `Nasdaq`, `Dow Jones`, `Russell 2000`), Europe (`FTSE 100`, `DAX`, `CAC 40`), and Asia-Pacific (`Nikkei 225`, `Hang Seng`, `KOSPI`, `Shanghai`, `Nifty 50`).
+   - Computes multi-timeframe returns (`1D`, `5D`, `1M`) and `20-EMA` trend status for every market.
+   - Evaluates **Macro Risk Regime**: `CBOE VIX`, `US 10Y Treasury Yield`, `US Dollar Index (DXY)`, `Brent Crude`, `Gold`, and `Bitcoin`.
+   - Identifies **US Style Flow** (Tech/AI Growth vs Value/Cyclicals vs Small-caps) and cross-market spillover impact.
+
+2. **Daily US Stock Market Scanner (`/us` & `/usstock`)**:
+   - Scans 38 top liquid US equities (`NVDA`, `AAPL`, `MSFT`, `AMZN`, `GOOGL`, `META`, `TSLA`, `AMD`, `AVGO`, `PLTR`, `JPM`, `LLY`, etc.).
+   - Tracks Wall Street leading/lagging **Sector ETFs** (`XLK`, `SMH`, `XLF`, `XLE`, `XLV`, `XLY`, `XLI`).
+   - Suggests daily **US Momentum/Intraday** and **US Swing Trade** setups in USD (`$`) with exact Entry, Stop-Loss, Target 1, Target 2, Risk:Reward, and direct TradingView chart links.
+   - Deep single-stock dossier (`/usstock NVDA` or `/stock NVDA`) with Market Cap, P/E, Wall St Analyst Price Target, EMAs, RSI, and Pivots.
+
+3. **Interactive Inline Keyboard Interface**:
+   - 1-tap interactive buttons in Telegram:
+     - `[🇮🇳 India Stock Picks]` `[🇺🇸 US Stock Picks]`
+     - `[🌍 Global Insights]` `[🔥 Real-Time Radar]`
      - `[📊 Nifty Options]` `[🏦 Bank Nifty Options]`
-     - `[🗺️ Sector Heatmap]` `[🌐 Global Macro]`
-     - `[📰 Latest News]` `[🌅 Pre-Market Memo]`
-     - `[🛎️ Subscribe Daily 08:30 AM Alerts]`
+     - `[🗺️ Sector Heatmap]` `[🌐 Macro Pulse]`
+     - `[📰 Market News]` `[🌅 Morning Memo]`
 
-2. **Real-Time Opportunity Radar (`/radar`)**:
-   - **News Catalyst Matcher**: Scans breaking news headlines, detects mentioned corporate stocks (e.g. TCS, Tata Steel, Reliance, HDFC Bank, SBI), cross-references their technical chart setup, and generates real-time news-backed trade ideas.
-   - **Institutional Volume Surges**: Detects stocks with unusual volume expansion (> 1.4x 20-day average) breaking out near multi-month swing highs.
+4. **Real-Time Opportunity Radar (`/radar`)**:
+   - **News Catalyst Matcher**: Scans breaking news headlines, detects mentioned corporate stocks, cross-references their technical chart setup, and generates real-time news-backed trade ideas.
+   - **Institutional Volume Surges**: Detects stocks with unusual volume expansion breaking out near multi-month swing highs.
 
-3. **NSE Sector Rotation & Heatmap (`/sectors`)**:
-   - Tracks major NSE sectors (IT, Bank, Auto, Metal, Pharma, Energy, FMCG).
-   - Ranks sectors from best to worst performing to detect institutional capital rotation.
-   - Actionable rule: Focus on Long setups in leading sectors and avoid/short laggards.
-
-4. **Position Sizing & Risk Management Calculator (`/calc`)**:
-   - Precise mathematical position sizing based on your account size and risk percentage (e.g., 1%).
-   - Calculates exact shares to trade, max loss in ₹, and potential payoff at Target 1 and Target 2.
-
-5. **Indian Index Options Trading Engine (`/options`)**:
-   - Supports **NIFTY 50**, **BANK NIFTY**, **FIN NIFTY**, **BSE SENSEX**.
-   - **India VIX Volatility Regime**: Recommends optimal option buying vs selling strategy.
-   - **Strike Price Ladders**: ATM, ITM (Delta ~0.60–0.70), and OTM strikes.
-   - **Real-Time CE/PE Signals**: Spot breakout condition, estimated entry premium, strict Stop-Loss (-25%), and Targets (+30% and +60%).
-   - **TradingView Chart Links**: Clickable links to live interactive charts.
+5. **Indian Index Options Trading Engine (`/options`) & NSE Sector Heatmap (`/sectors`)**:
+   - Supports **NIFTY 50**, **BANK NIFTY**, **FIN NIFTY**, **BSE SENSEX** with India VIX regime, ATM/ITM/OTM strike ladders, and real-time CE/PE Entry & Exit setups.
 
 ---
 
@@ -41,18 +40,21 @@ An institutional-grade market intelligence agent and daily trading copilot. It t
 | Command | Action |
 |---|---|
 | `/start` or `/help` | Interactive dashboard with quick-action inline buttons |
+| `/global` | Global stock markets deep insights (1D/5D/1M, 20EMA trend, VIX, DXY, Yields, Insights) |
+| `/us` | Daily US stock market picks (Momentum & Swing setups in USD) + US Sectors |
+| `/usstock <TICKER>` | Deep US stock technical & fundamental dossier (e.g. `/usstock NVDA`, `/usstock AAPL`) |
+| `/usnews` | Latest Wall Street & US stock market headlines |
 | `/radar` | Real-Time Opportunity Radar (News catalysts + Institutional volume breakouts) |
 | `/sectors` | NSE Sector Rotation Heatmap & institutional flow rankings |
 | `/calc <CAPITAL> <RISK%> <ENTRY> <SL>` | Exact position size, share quantity & risk calculator |
 | `/options` | Indian Index Options Overview (Nifty, Bank Nifty, Fin Nifty, Sensex) + VIX |
-| `/options <INDEX>` | Deep strike ladder (ATM/ITM/OTM), CE/PE entry condition, SL, targets (e.g. `/options NIFTY`) |
-| `/fnonews` | Latest Options & Derivatives (F&O) news with story links |
-| `/trade` | Today's top high-probability Intraday & Swing stock picks with TradingView links |
-| `/stock <TICKER>` | Full technical dossier for any stock (e.g. `/stock RELIANCE` or `/stock TRENT`) |
-| `/market` | Global markets table (US, Asia, Europe, Crude, Gold, USD/INR) |
-| `/news` | Top Dalal Street and Global financial headlines |
+| `/options <INDEX>` | Deep strike ladder (ATM/ITM/OTM), CE/PE entry condition, SL, targets |
+| `/trade` | Today's top high-probability Intraday & Swing NSE stock picks with TradingView links |
+| `/stock <TICKER>` | Full technical dossier for any Indian or US stock (e.g. `/stock RELIANCE` or `/stock NVDA`) |
+| `/market` | Global markets snapshot table |
+| `/news` | Top India, US & Global financial headlines |
 | `/briefing` | Comprehensive AI Pre-Market Morning Intelligence Memo |
-| `/subscribe` | Subscribe current chat to automatic daily 8:30 AM IST alerts |
+| `/subscribe` | Subscribe to automated daily **08:30 AM IST** (India) & **07:15 PM IST** (US Pre-Open) alerts |
 | `/unsubscribe` | Stop automated notifications |
 | `/status` | Agent health, scheduler status, subscriber count |
 
@@ -61,18 +63,21 @@ An institutional-grade market intelligence agent and daily trading copilot. It t
 ## 🚀 Quick Start & CLI Usage
 
 ```bash
+# Deep Global Stock Market Insights
+./.venv/bin/python -m market_agent.main --global
+
+# Daily US Stock Market Picks & Leading US Sectors
+./.venv/bin/python -m market_agent.main --us
+
+# Single US Stock Technical & Fundamental Dossier
+./.venv/bin/python -m market_agent.main --usstock NVDA
+
+# Wall Street & US Market News
+./.venv/bin/python -m market_agent.main --usnews
+
 # Real-Time Opportunity Radar (News-driven trades + volume breakouts)
 ./.venv/bin/python -m market_agent.main --radar
 
-# NSE Sector Heatmap
-./.venv/bin/python -m market_agent.main --sectors
-
-# Position Sizing Calculator (₹1 Lakh capital, 1% risk, Entry ₹2500, SL ₹2450)
-./.venv/bin/python -m market_agent.main --calc 100000 1 2500 2450
-
-# Options Pulse across all Indian indices
-./.venv/bin/python -m market_agent.main --options
-
-# Deep strike price analysis and entry/exit for Nifty or Bank Nifty
-./.venv/bin/python -m market_agent.main --options-index NIFTY
+# Full Health Check
+./.venv/bin/python -m market_agent.main --test
 ```

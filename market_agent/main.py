@@ -6,6 +6,7 @@ import sys
 import argparse
 import threading
 from http.server import HTTPServer, BaseHTTPRequestHandler
+from market_agent.config import US_STOCKS_UNIVERSE
 from market_agent.market_news import MarketNewsEngine
 from market_agent.stock_scanner import StockScanner
 from market_agent.ai_analyst import AIMarketAnalyst
@@ -15,6 +16,7 @@ from market_agent.scheduler import MarketScheduler
 from market_agent.options_engine import OptionsTradingEngine
 from market_agent.sector_tracker import SectorTracker
 from market_agent.realtime_scanner import RealtimeMarketScanner
+from market_agent.us_market_scanner import USGlobalMarketEngine
 
 
 class CloudHealthCheckHandler(BaseHTTPRequestHandler):
@@ -24,7 +26,7 @@ class CloudHealthCheckHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
-        self.wfile.write(b'{"status": "ok", "agent": "market_agent", "version": "1.2.0"}')
+        self.wfile.write(b'{"status": "ok", "agent": "market_agent", "version": "1.3.0"}')
 
     def do_HEAD(self):
         self.send_response(200)
@@ -46,9 +48,9 @@ def start_health_check_server(port: int):
 
 
 def run_full_report():
-    """Generates and prints the complete daily Dalal Street, Options & Global report."""
+    """Generates and prints the complete daily Global, US & Indian Market report."""
     print("=" * 60)
-    print("🚀 GENERATING DAILY GLOBAL, INDIAN MARKET & OPTIONS REPORT")
+    print("🚀 GENERATING DAILY GLOBAL, US & INDIAN MARKET REPORT")
     print("=" * 60)
 
     news_eng = MarketNewsEngine()
@@ -56,53 +58,88 @@ def run_full_report():
     analyst = AIMarketAnalyst()
     options_eng = OptionsTradingEngine()
     sectors_eng = SectorTracker()
+    us_global_eng = USGlobalMarketEngine()
 
-    print("\n[1/5] Fetching Global Market Snapshot & Commodities...")
+    print("\n[1/6] Fetching Global Market Snapshot & Commodities...")
     snap = news_eng.get_global_market_snapshot()
 
-    print("[2/5] Fetching Financial News & Corporate Triggers...")
+    print("[2/6] Fetching Financial News & Corporate Triggers...")
     news = news_eng.get_latest_news()
 
-    print("[3/5] Running Quantitative Technical Scanner on Indian Equities...")
+    print("[3/6] Running Quantitative Technical Scanner on Indian Equities...")
     ideas = scanner.scan_universe()
 
-    print("[4/5] Calculating Indian Index Options & Volatility Pulse...")
+    print("[4/6] Calculating Indian Index Options & Volatility Pulse...")
     opt_overview = options_eng.get_all_indices_options_overview()
 
-    print("[5/5] Analyzing NSE Sector Rotation & Heatmap...")
+    print("[5/6] Analyzing NSE Sector Rotation & Heatmap...")
     sec_data = sectors_eng.get_sector_heatmap()
+
+    print("[6/6] Generating Global Insights & Daily US Stock Picks...")
+    global_insights = us_global_eng.get_global_insights()
+    us_scan = us_global_eng.scan_us_stocks()
 
     print("\n" + "=" * 60)
     briefing = analyst.generate_premarket_briefing(snap, news, ideas)
     print(briefing)
 
     print("\n" + "-" * 60)
-    trade_text = scanner.format_trade_ideas_text(ideas)
-    print(trade_text)
+    print(scanner.format_trade_ideas_text(ideas))
 
     print("\n" + "-" * 60)
-    options_text = options_eng.format_options_overview_text(opt_overview)
-    print(options_text)
+    print(options_eng.format_options_overview_text(opt_overview))
 
     print("\n" + "-" * 60)
-    sector_text = sectors_eng.format_sector_heatmap_text(sec_data)
-    print(sector_text)
+    print(sectors_eng.format_sector_heatmap_text(sec_data))
+
+    print("\n" + "-" * 60)
+    print(us_global_eng.format_global_insights_text(global_insights))
+
+    print("\n" + "-" * 60)
+    print(us_global_eng.format_us_picks_text(us_scan))
     print("=" * 60)
 
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Global & Indian Stock Market AI Agent (Dalal Street Copilot)"
+        description="Global, US & Indian Stock Market AI Agent"
     )
     parser.add_argument(
         "--report", "--briefing",
         action="store_true",
-        help="Generate and display full Daily Pre-Market Briefing, Trade Ideas & Options Setup"
+        help="Generate and display full Daily Global, US & India Briefing"
     )
     parser.add_argument(
         "--broadcast",
         action="store_true",
-        help="Broadcast daily morning briefing to all subscribed Telegram chats"
+        help="Broadcast daily morning briefing (India + Global + US) to all Telegram subscribers"
+    )
+    parser.add_argument(
+        "--broadcast-us",
+        action="store_true",
+        help="Broadcast US Wall Street Pre-Open & Global Insights briefing to all Telegram subscribers"
+    )
+    parser.add_argument(
+        "--global-insights", "--global",
+        dest="global_insights",
+        action="store_true",
+        help="Display deep Global Stock Market Insights (Americas, Europe, Asia, VIX, DXY, Yields)"
+    )
+    parser.add_argument(
+        "--us", "--usstocks",
+        dest="us_stocks",
+        action="store_true",
+        help="Scan and display today's Top US Stock Picks (NYSE/NASDAQ) & US Sectors"
+    )
+    parser.add_argument(
+        "--usstock",
+        type=str,
+        help="Analyze a single US stock (e.g. --usstock NVDA or --usstock AAPL)"
+    )
+    parser.add_argument(
+        "--usnews",
+        action="store_true",
+        help="Display latest Wall Street & US Stock Market News"
     )
     parser.add_argument(
         "--radar",
@@ -148,12 +185,12 @@ def main():
     parser.add_argument(
         "--stock",
         type=str,
-        help="Analyze a single Indian stock (e.g. --stock RELIANCE or --stock TRENT)"
+        help="Analyze a single Indian or US stock (e.g. --stock RELIANCE or --stock NVDA)"
     )
     parser.add_argument(
         "--bot",
         action="store_true",
-        help="Launch Telegram Bot polling mode with automated daily morning scheduler"
+        help="Launch Telegram Bot polling mode with automated daily morning & US pre-open scheduler"
     )
     parser.add_argument(
         "--whatsapp",
@@ -178,6 +215,32 @@ def main():
         print("📢 Triggering manual broadcast to all Telegram subscribers...")
         res = bot.broadcast_daily_briefing()
         print(f"Broadcast complete: {res}")
+
+    elif args.broadcast_us:
+        bot = TelegramMarketBot()
+        print("🇺🇸 Triggering US Pre-Open & Global Insights broadcast...")
+        res = bot.broadcast_us_market_briefing()
+        print(f"US Broadcast complete: {res}")
+
+    elif args.global_insights:
+        eng = USGlobalMarketEngine()
+        data = eng.get_global_insights()
+        print(eng.format_global_insights_text(data))
+
+    elif args.us_stocks:
+        eng = USGlobalMarketEngine()
+        scan = eng.scan_us_stocks()
+        print(eng.format_us_picks_text(scan))
+
+    elif args.usstock:
+        eng = USGlobalMarketEngine()
+        res = eng.analyze_us_stock(args.usstock)
+        print(eng.format_us_single_stock_text(res))
+
+    elif args.usnews:
+        eng = USGlobalMarketEngine()
+        news = eng.get_us_news()
+        print(eng.format_us_news_text(news))
 
     elif args.radar:
         radar = RealtimeMarketScanner()
@@ -224,8 +287,20 @@ def main():
         print(scanner.format_trade_ideas_text(ideas))
 
     elif args.stock:
+        ticker = args.stock.upper()
+        if ticker in US_STOCKS_UNIVERSE:
+            us_eng = USGlobalMarketEngine()
+            us_res = us_eng.analyze_us_stock(ticker)
+            print(us_eng.format_us_single_stock_text(us_res))
+            return
         scanner = StockScanner()
         res = scanner.analyze_single_stock(args.stock)
+        if "error" in res and not ticker.endswith((".NS", ".BO")):
+            us_eng = USGlobalMarketEngine()
+            us_res = us_eng.analyze_us_stock(args.stock)
+            if "error" not in us_res:
+                print(us_eng.format_us_single_stock_text(us_res))
+                return
         print(scanner.format_single_stock_text(res))
 
     elif args.whatsapp:
@@ -246,21 +321,28 @@ def main():
 
         bot = TelegramMarketBot()
         scheduler = MarketScheduler(telegram_bot=bot)
-        scheduler.start(hour=8, minute=30)
+        scheduler.start(hour=8, minute=30, us_hour=19, us_minute=15)
         bot.run_polling()
 
     elif args.test:
         print("🔍 Performing System Health Check...")
         news_eng = MarketNewsEngine()
         snap = news_eng.get_global_market_snapshot()
-        print(f"✅ Global Markets fetched ({len(snap.get('US', []))} US, {len(snap.get('Asia', []))} Asia)")
+        print(f"✅ Global Markets fetched ({len(snap.get('US', []))} US, {len(snap.get('Asia', []))} Asia, {len(snap.get('Europe', []))} Europe)")
 
         news = news_eng.get_latest_news()
-        print(f"✅ News RSS parsed ({len(news.get('India', []))} India, {len(news.get('Global', []))} Global)")
+        print(f"✅ News RSS parsed ({len(news.get('India', []))} India, {len(news.get('US', []))} US, {len(news.get('Global', []))} Global)")
 
         scanner = StockScanner(universe=["RELIANCE.NS", "TCS.NS", "BEL.NS"])
         ideas = scanner.scan_universe()
-        print(f"✅ Stock Scanner functional ({len(ideas.get('intraday', []))} Intraday, {len(ideas.get('swing', []))} Swing)")
+        print(f"✅ India Stock Scanner functional ({len(ideas.get('intraday', []))} Intraday, {len(ideas.get('swing', []))} Swing)")
+
+        us_eng = USGlobalMarketEngine(universe=["NVDA", "AAPL", "MSFT"])
+        us_scan = us_eng.scan_us_stocks()
+        print(f"✅ US Stock Scanner functional ({len(us_scan.get('momentum', []))} Momentum, {len(us_scan.get('swing', []))} Swing)")
+
+        global_ins = us_eng.get_global_insights()
+        print(f"✅ Global Insights functional ({global_ins.get('insights', {}).get('global_breadth', 'N/A')})")
 
         options_eng = OptionsTradingEngine()
         nifty_opt = options_eng.analyze_index_options("NIFTY")

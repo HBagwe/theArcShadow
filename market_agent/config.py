@@ -27,7 +27,8 @@ DATA_DIR.mkdir(exist_ok=True)
 SUBSCRIBERS_FILE = DATA_DIR / "subscribers.json"
 
 # Scheduling
-DEFAULT_REPORT_TIME = os.getenv("MARKET_REPORT_TIME", "08:30")  # 08:30 AM IST
+DEFAULT_REPORT_TIME = os.getenv("MARKET_REPORT_TIME", "08:30")  # 08:30 AM IST (India Pre-Market)
+US_REPORT_TIME = os.getenv("US_MARKET_REPORT_TIME", "19:15")   # 07:15 PM IST (US Pre-Market)
 TIMEZONE = "Asia/Kolkata"
 
 # Global Market Indices & Macro Indicators
@@ -36,20 +37,38 @@ GLOBAL_MARKETS = {
     "^GSPC": {"name": "S&P 500", "region": "US", "flag": "🇺🇸"},
     "^IXIC": {"name": "Nasdaq", "region": "US", "flag": "🇺🇸"},
     "^DJI": {"name": "Dow Jones", "region": "US", "flag": "🇺🇸"},
+    "^RUT": {"name": "Russell 2000", "region": "US", "flag": "🇺🇸"},
     # European Markets
     "^FTSE": {"name": "FTSE 100 (UK)", "region": "Europe", "flag": "🇬🇧"},
     "^GDAXI": {"name": "DAX (Germany)", "region": "Europe", "flag": "🇩🇪"},
+    "^FCHI": {"name": "CAC 40 (France)", "region": "Europe", "flag": "🇫🇷"},
     # Asian Markets
     "^N225": {"name": "Nikkei 225", "region": "Asia", "flag": "🇯🇵"},
     "^HSI": {"name": "Hang Seng", "region": "Asia", "flag": "🇭🇰"},
+    "^KS11": {"name": "KOSPI (Korea)", "region": "Asia", "flag": "🇰🇷"},
+    "000001.SS": {"name": "Shanghai Comp", "region": "Asia", "flag": "🇨🇳"},
     # Indian Key Benchmarks
     "^NSEI": {"name": "Nifty 50", "region": "India", "flag": "🇮🇳"},
     "^NSEBANK": {"name": "Bank Nifty", "region": "India", "flag": "🇮🇳"},
-    # Macro & Commodities
+    # Macro, Volatility, Commodities & Crypto
+    "^VIX": {"name": "CBOE VIX (US)", "region": "Macro", "flag": "🌪️"},
+    "DX-Y.NYB": {"name": "US Dollar (DXY)", "region": "Forex", "flag": "💵"},
+    "^TNX": {"name": "US 10Y Yield", "region": "Macro", "flag": "📈"},
     "BZ=F": {"name": "Brent Crude Oil", "region": "Commodity", "flag": "🛢️"},
     "GC=F": {"name": "Gold", "region": "Commodity", "flag": "🟡"},
-    "USDINR=X": {"name": "USD / INR", "region": "Forex", "flag": "💵"},
-    "^TNX": {"name": "US 10Y Yield", "region": "Macro", "flag": "📈"},
+    "USDINR=X": {"name": "USD / INR", "region": "Forex", "flag": "💱"},
+    "BTC-USD": {"name": "Bitcoin (USD)", "region": "Crypto", "flag": "₿"},
+}
+
+# US Sector ETFs for Wall Street Sector Rotation Analysis
+US_SECTOR_ETFS = {
+    "XLK": {"name": "Technology", "tv": "AMEX:XLK"},
+    "SMH": {"name": "Semiconductors", "tv": "NASDAQ:SMH"},
+    "XLF": {"name": "Financials", "tv": "AMEX:XLF"},
+    "XLE": {"name": "Energy", "tv": "AMEX:XLE"},
+    "XLV": {"name": "Healthcare", "tv": "AMEX:XLV"},
+    "XLY": {"name": "Consumer Disc.", "tv": "AMEX:XLY"},
+    "XLI": {"name": "Industrials", "tv": "AMEX:XLI"},
 }
 
 # Indian Stock Universe for Daily Technical Scanner
@@ -66,6 +85,22 @@ INDIAN_STOCKS_UNIVERSE = [
     "BHEL.NS", "DLF.NS", "JINDALSTEL.NS", "JSWSTEEL.NS", "PERSISTENT.NS",
     "POLYCAB.NS", "TATAPOWER.NS", "FEDERALBNK.NS", "TVSMOTOR.NS",
     "CANBK.NS", "PNB.NS", "ASHOKLEY.NS", "HEROMOTOCO.NS", "EICHERMOT.NS"
+]
+
+# US Stock Universe (Wall Street NYSE / NASDAQ)
+# Mega-cap Tech, AI/Semis, Financials, Healthcare, Energy & High-Beta Leaders
+US_STOCKS_UNIVERSE = [
+    # Magnificent 7 & Mega-Cap Tech
+    "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA",
+    # AI, Semiconductors & Cloud Leaders
+    "AMD", "AVGO", "NFLX", "PLTR", "SMCI", "ARM", "CRWD", "PANW",
+    "ORCL", "CRM", "ADBE", "INTC", "QCOM", "MU",
+    # Financials, Payments & Blue-Chips
+    "JPM", "GS", "V", "MA", "BRK-B", "COST", "WMT", "BA",
+    # Healthcare & Energy
+    "LLY", "UNH", "XOM", "CVX",
+    # High-Momentum & Thematic
+    "UBER", "COIN", "MSTR", "SPY", "QQQ"
 ]
 
 # RSS News Feeds
@@ -94,6 +129,11 @@ NEWS_FEEDS = {
         "name": "Google News Global Markets",
         "url": "https://news.google.com/rss/search?q=global+markets+Wall+Street+Asian+markets+oil&hl=en-US&gl=US&ceid=US:en",
         "category": "Global"
+    },
+    "google_us_stocks": {
+        "name": "Google News US Stocks & Wall St",
+        "url": "https://news.google.com/rss/search?q=US+stock+market+Nasdaq+S%26P+500+Nvidia+Fed+earnings&hl=en-US&gl=US&ceid=US:en",
+        "category": "US"
     }
 }
 

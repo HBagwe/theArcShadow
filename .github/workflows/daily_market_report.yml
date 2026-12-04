@@ -1,9 +1,11 @@
-name: Daily Dalal Street & Global Pre-Market Briefing
+name: Daily Global, US & Indian Market Briefings
 
 on:
   schedule:
-    # 03:00 UTC = 08:30 AM IST (Monday to Friday)
+    # 03:00 UTC = 08:30 AM IST (Monday to Friday) - India Pre-Market + Global Overnight + US Summary
     - cron: '0 3 * * 1-5'
+    # 13:45 UTC = 07:15 PM IST (Monday to Friday) - US Wall Street Pre-Open + Global Insights
+    - cron: '45 13 * * 1-5'
   workflow_dispatch: # Allows manual trigger from GitHub UI anytime
 
 jobs:
@@ -25,10 +27,15 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Run Daily Market Broadcast
+      - name: Run Market Broadcast
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: |
-          python -m market_agent.main --broadcast
+          HOUR_UTC=$(date -u +%H)
+          if [ "$HOUR_UTC" -ge 12 ]; then
+            python -m market_agent.main --broadcast-us
+          else
+            python -m market_agent.main --broadcast
+          fi

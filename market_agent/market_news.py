@@ -62,10 +62,12 @@ class MarketNewsEngine:
                 change_pct = (change_pts / prev_price) * 100
 
                 status = "Bullish" if change_pct > 0.1 else ("Bearish" if change_pct < -0.1 else "Flat")
-                if status == "Bullish":
-                    results["bullish_count"] += 1
-                elif status == "Bearish":
-                    results["bearish_count"] += 1
+                # Only count equity indices toward global equity sentiment (skip VIX/Yields/USD strength inverse)
+                if meta["region"] in ["US", "Europe", "Asia", "India"]:
+                    if status == "Bullish":
+                        results["bullish_count"] += 1
+                    elif status == "Bearish":
+                        results["bearish_count"] += 1
 
                 item = {
                     "symbol": symbol,
@@ -111,11 +113,12 @@ class MarketNewsEngine:
 
     def get_latest_news(self, limit_per_feed: int = 5) -> Dict[str, List[Dict[str, str]]]:
         """
-        Parses RSS feeds and groups news into Global and India categories.
+        Parses RSS feeds and groups news into Global, US, India, and Corporate categories.
         Deduplicates headlines to avoid clutter.
         """
         categorized_news = {
             "Global": [],
+            "US": [],
             "India": [],
             "Corporate": []
         }
@@ -149,12 +152,13 @@ class MarketNewsEngine:
                     }
 
                     category = meta.get("category", "India")
-                    # Check if title suggests corporate action / specific stock
                     lower_t = clean_t.lower()
-                    if any(w in lower_t for w in ["shares", "q2", "q3", "q4", "dividend", "profit", "order", "board", "tata", "reliance", "hcl", "infy", "adani"]):
-                        categorized_news["Corporate"].append(news_item)
+                    if category == "US":
+                        categorized_news["US"].append(news_item)
                     elif category == "Global":
                         categorized_news["Global"].append(news_item)
+                    elif any(w in lower_t for w in ["shares", "q2", "q3", "q4", "dividend", "profit", "order", "board", "tata", "reliance", "hcl", "infy", "adani"]):
+                        categorized_news["Corporate"].append(news_item)
                     else:
                         categorized_news["India"].append(news_item)
 
@@ -166,16 +170,16 @@ class MarketNewsEngine:
     def format_market_snapshot_text(self, snapshot: Dict[str, Any]) -> str:
         """Formats the market snapshot into Telegram-ready Markdown."""
         lines = []
-        lines.append(f"🌐 *GLOBAL MARKET PULSE & MACRO*")
+        lines.append("🌐 *GLOBAL MARKET PULSE & MACRO*")
         lines.append(f"📅 _{snapshot.get('timestamp')}_")
-        lines.append(f"🎯 *Global Sentiment:* {snapshot.get('overall_sentiment', 'Neutral')}\n")
+        lines.append(f"🎯 *Global Equity Sentiment:* {snapshot.get('overall_sentiment', 'Neutral')}\n")
 
         # US Markets
         if snapshot.get("US"):
             lines.append("🇺🇸 *US Indices (Wall Street)*")
             for item in snapshot["US"]:
                 icon = "🟢" if item["change_pct"] >= 0 else "🔴"
-                lines.append(f"{icon} `{item['name']:<12}`: *{item['price']:,.2f}* ({item['change_pct']:+.2f}%)")
+                lines.append(f"{icon} `{item['name']:<14}`: *{item['price']:,.2f}* ({item['change_pct']:+.2f}%)")
             lines.append("")
 
         # Asian Markets
@@ -183,7 +187,7 @@ class MarketNewsEngine:
             lines.append("🌏 *Asian Markets*")
             for item in snapshot["Asia"]:
                 icon = "🟢" if item["change_pct"] >= 0 else "🔴"
-                lines.append(f"{icon} `{item['name']:<12}`: *{item['price']:,.2f}* ({item['change_pct']:+.2f}%)")
+                lines.append(f"{icon} `{item['name']:<14}`: *{item['price']:,.2f}* ({item['change_pct']:+.2f}%)")
             lines.append("")
 
         # European Markets
@@ -191,7 +195,7 @@ class MarketNewsEngine:
             lines.append("🇪🇺 *European Markets*")
             for item in snapshot["Europe"]:
                 icon = "🟢" if item["change_pct"] >= 0 else "🔴"
-                lines.append(f"{icon} `{item['name']:<12}`: *{item['price']:,.2f}* ({item['change_pct']:+.2f}%)")
+                lines.append(f"{icon} `{item['name']:<14}`: *{item['price']:,.2f}* ({item['change_pct']:+.2f}%)")
             lines.append("")
 
         # Indian Benchmarks
@@ -199,12 +203,12 @@ class MarketNewsEngine:
             lines.append("🇮🇳 *Indian Benchmarks*")
             for item in snapshot["India"]:
                 icon = "🟢" if item["change_pct"] >= 0 else "🔴"
-                lines.append(f"{icon} `{item['name']:<12}`: *{item['price']:,.2f}* ({item['change_pct']:+.2f}%)")
+                lines.append(f"{icon} `{item['name']:<14}`: *{item['price']:,.2f}* ({item['change_pct']:+.2f}%)")
             lines.append("")
 
-        # Commodities & Forex
+        # Commodities, Macro & Forex
         if snapshot.get("Commodities_Forex"):
-            lines.append("🛢️ *Commodities & Currencies*")
+            lines.append("🛢️ *Macro, Volatility, Commodities & Crypto*")
             for item in snapshot["Commodities_Forex"]:
                 icon = "🟢" if item["change_pct"] >= 0 else "🔴"
                 lines.append(f"{icon} `{item['name']:<16}`: *{item['price']:,.2f}* ({item['change_pct']:+.2f}%)")
@@ -212,10 +216,10 @@ class MarketNewsEngine:
 
         return "\n".join(lines)
 
-    def format_news_text(self, news: Dict[str, List[Dict[str, str]]], max_items: int = 5) -> str:
+    def format_news_text(self, news: Dict[str, List[Dict[str, str]]], max_items: int = 4) -> str:
         """Formats news headlines into clean Telegram Markdown."""
         lines = []
-        lines.append("📰 *TOP MARKET HEADLINES*\n")
+        lines.append("📰 *TOP GLOBAL & INDIAN MARKET HEADLINES*\n")
 
         if news.get("India"):
             lines.append("🇮🇳 *India & Economy:*")
@@ -226,15 +230,23 @@ class MarketNewsEngine:
             lines.append("")
 
         if news.get("Corporate"):
-            lines.append("🏢 *Stocks & Corporate Triggers:*")
+            lines.append("🏢 *India Stocks & Corporate Triggers:*")
             for item in news["Corporate"][:max_items]:
                 lines.append(f"• *{item['title']}*")
                 if item.get("source"):
                     lines.append(f"  ↳ _{item['source']}_")
             lines.append("")
 
+        if news.get("US"):
+            lines.append("🇺🇸 *Wall Street & US Stocks:*")
+            for item in news["US"][:max_items]:
+                lines.append(f"• *{item['title']}*")
+                if item.get("source"):
+                    lines.append(f"  ↳ _{item['source']}_")
+            lines.append("")
+
         if news.get("Global"):
-            lines.append("🌍 *Global & Wall St Buzz:*")
+            lines.append("🌍 *Global Macro & Geopolitics:*")
             for item in news["Global"][:max_items]:
                 lines.append(f"• *{item['title']}*")
                 if item.get("source"):
