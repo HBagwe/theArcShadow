@@ -25,28 +25,191 @@
   const LOCK_SVG = `<svg viewBox="0 0 24 24" class="svg-icon xs"><rect x="5" y="11" width="14" height="9" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
   const UNLOCK_SVG = `<svg viewBox="0 0 24 24" class="svg-icon xs"><rect x="5" y="11" width="14" height="9" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 11V8a3.5 3.5 0 0 1 6.7-1.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
 
-  /* ---------------- Theme (Auto System / Light / Dark) ---------------- */
-  function applyTheme(choice) {
-    const valid = ["auto", "light", "dark"].includes(choice) ? choice : "auto";
-    document.documentElement.setAttribute("data-theme", valid);
-    try { localStorage.setItem("mg-theme", valid); } catch (e) {}
-    document.querySelectorAll(".theme-opt").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.themeChoice === valid);
+  /* ---------------- Theme Studio & Customization ---------------- */
+  const THEME_PRESETS = {
+    electric: { accent: "#38bdf8", accent2: "#818cf8" },
+    emerald: { accent: "#10b981", accent2: "#06b6d4" },
+    crimson: { accent: "#f43f5e", accent2: "#fb7185" },
+    violet: { accent: "#a855f7", accent2: "#6366f1" },
+    amber: { accent: "#f59e0b", accent2: "#f97316" },
+    mono: { accent: "#94a3b8", accent2: "#475569" },
+  };
+  const DEFAULT_PREFS = {
+    mode: "auto",
+    preset: "electric",
+    accent: "#38bdf8",
+    accent2: "#818cf8",
+    surface: "glass",
+    carColor: "accent",
+    customAccent: false,
+  };
+  let portalPrefs = { ...DEFAULT_PREFS };
+
+  function hexToRgba(hex, alpha) {
+    const clean = (hex || "#38bdf8").replace("#", "");
+    if (clean.length !== 6) return `rgba(56,189,248,${alpha})`;
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return `rgba(${r},${g},${b},${alpha})`;
+  }
+
+  function shiftHex(hex, amount) {
+    const clean = (hex || "#38bdf8").replace("#", "");
+    if (clean.length !== 6) return "#818cf8";
+    const r = Math.max(0, Math.min(255, parseInt(clean.slice(0, 2), 16) + amount));
+    const g = Math.max(0, Math.min(255, parseInt(clean.slice(2, 4), 16) + amount));
+    const b = Math.max(0, Math.min(255, parseInt(clean.slice(4, 6), 16) + amount));
+    return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
+  }
+
+  function savePrefs() {
+    try { localStorage.setItem("mg-portal-prefs", JSON.stringify(portalPrefs)); } catch (e) {}
+  }
+
+  function applyPrefs() {
+    const root = document.documentElement;
+    root.setAttribute("data-theme", portalPrefs.mode);
+    root.setAttribute("data-preset", portalPrefs.preset);
+    root.setAttribute("data-surface", portalPrefs.surface);
+    root.style.setProperty("--accent", portalPrefs.accent);
+    root.style.setProperty("--accent-2", portalPrefs.accent2);
+    root.style.setProperty("--accent-bg", hexToRgba(portalPrefs.accent, 0.14));
+    root.style.setProperty("--bg-accent-1", hexToRgba(portalPrefs.accent, 0.12));
+    root.style.setProperty("--bg-accent-2", hexToRgba(portalPrefs.accent2, 0.10));
+
+    // Sync header pills & Theme Studio UI controls
+    document.querySelectorAll(".theme-opt").forEach((b) => {
+      b.classList.toggle("active", b.dataset.themeChoice === portalPrefs.mode);
     });
+    document.querySelectorAll(".studio-opt[data-mode]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.mode === portalPrefs.mode);
+    });
+    document.querySelectorAll(".studio-opt[data-surface]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.surface === portalPrefs.surface);
+    });
+    document.querySelectorAll(".preset-swatch").forEach((b) => {
+      b.classList.toggle("active", !portalPrefs.customAccent && b.dataset.preset === portalPrefs.preset);
+    });
+    document.querySelectorAll(".car-swatch").forEach((b) => {
+      b.classList.toggle("active", b.dataset.carColor === portalPrefs.carColor);
+    });
+    $("custom-accent-input").value = portalPrefs.accent;
+    $("custom-accent-hex").textContent = portalPrefs.accent;
+
+    renderGeoCarAngles();
     if (cachedHistoryPoints.length) renderCharts();
+    if (cachedTrips.length) drawTripEffChart(cachedTrips);
+  }
+
+  function renderGeoCarAngles() {
+    if (!window.MgGeoCar) return;
+    const t = currentState ? currentState.telemetry : null;
+    const lg = t ? t.lights : {};
+    const ty = t ? t.tyres : {};
+    const c = t ? t.charge : null;
+    const lightsOn = Boolean(lg.dipped_beam_on || lg.main_beam_on || lg.side_lights_on);
+    const isCharging = Boolean(c && c.is_charging);
+    const psiMap = {
+      fl: ty.front_left_psi,
+      fr: ty.front_right_psi,
+      rl: ty.rear_left_psi,
+      rr: ty.rear_right_psi,
+    };
+    WHEEL_ORDER.forEach((angle) => {
+      const slot = $(`car-img-${angle}`);
+      if (!slot) return;
+      slot.innerHTML = window.MgGeoCar.renderAngle(angle, {
+        carColor: portalPrefs.carColor,
+        accentColor: portalPrefs.accent,
+        lightsOn,
+        isCharging,
+        activeAlert: classifyPsi(psiMap[angle]),
+      });
+    });
   }
 
   function initTheme() {
-    let saved = "auto";
-    try { saved = localStorage.getItem("mg-theme") || "auto"; } catch (e) {}
-    applyTheme(saved);
+    try {
+      const raw = localStorage.getItem("mg-portal-prefs");
+      if (raw) {
+        portalPrefs = { ...DEFAULT_PREFS, ...JSON.parse(raw) };
+      } else {
+        const legacy = localStorage.getItem("mg-theme");
+        if (["auto", "light", "dark"].includes(legacy)) portalPrefs.mode = legacy;
+      }
+    } catch (e) {}
+    applyPrefs();
+
     document.querySelectorAll(".theme-opt").forEach((btn) => {
-      btn.addEventListener("click", () => applyTheme(btn.dataset.themeChoice));
+      btn.addEventListener("click", () => {
+        portalPrefs.mode = btn.dataset.themeChoice;
+        savePrefs();
+        applyPrefs();
+      });
     });
+
+    // Theme Studio Modal
+    $("theme-studio-btn").addEventListener("click", () => $("theme-overlay").classList.remove("hidden"));
+    $("theme-modal-close").addEventListener("click", () => $("theme-overlay").classList.add("hidden"));
+    $("theme-done-btn").addEventListener("click", () => $("theme-overlay").classList.add("hidden"));
+    $("theme-overlay").addEventListener("click", (e) => {
+      if (e.target.id === "theme-overlay") $("theme-overlay").classList.add("hidden");
+    });
+
+    document.querySelectorAll(".studio-opt[data-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        portalPrefs.mode = btn.dataset.mode;
+        savePrefs();
+        applyPrefs();
+      });
+    });
+    document.querySelectorAll(".studio-opt[data-surface]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        portalPrefs.surface = btn.dataset.surface;
+        savePrefs();
+        applyPrefs();
+      });
+    });
+    document.querySelectorAll(".preset-swatch").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const p = THEME_PRESETS[btn.dataset.preset];
+        if (!p) return;
+        portalPrefs.preset = btn.dataset.preset;
+        portalPrefs.accent = p.accent;
+        portalPrefs.accent2 = p.accent2;
+        portalPrefs.customAccent = false;
+        savePrefs();
+        applyPrefs();
+      });
+    });
+    $("custom-accent-input").addEventListener("input", (e) => {
+      const hex = e.target.value;
+      portalPrefs.accent = hex;
+      portalPrefs.accent2 = shiftHex(hex, -36);
+      portalPrefs.customAccent = true;
+      savePrefs();
+      applyPrefs();
+    });
+    document.querySelectorAll(".car-swatch").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        portalPrefs.carColor = btn.dataset.carColor;
+        savePrefs();
+        applyPrefs();
+      });
+    });
+    $("theme-reset-btn").addEventListener("click", () => {
+      portalPrefs = { ...DEFAULT_PREFS };
+      savePrefs();
+      applyPrefs();
+      showToast("Theme reset to default");
+    });
+
     if (window.matchMedia) {
       window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
-        if (document.documentElement.getAttribute("data-theme") === "auto" && cachedHistoryPoints.length) {
-          renderCharts();
+        if (portalPrefs.mode === "auto") {
+          renderGeoCarAngles();
+          if (cachedHistoryPoints.length) renderCharts();
         }
       });
     }
@@ -383,6 +546,7 @@
     const lightsOn = Boolean(lg.dipped_beam_on || lg.main_beam_on || lg.side_lights_on);
     togglePanel("light-left", lightsOn, "on");
     togglePanel("light-right", lightsOn, "on");
+    renderGeoCarAngles();
 
     $("openings-summary").innerHTML = openList.length === 0
       ? `<span class="mini-pill ok">All doors, boot &amp; windows closed</span>`

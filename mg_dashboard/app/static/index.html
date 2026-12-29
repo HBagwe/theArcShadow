@@ -13,9 +13,19 @@
   <script>
     (function () {
       try {
-        var saved = localStorage.getItem("mg-theme");
-        if (saved === "light" || saved === "dark" || saved === "auto") {
-          document.documentElement.setAttribute("data-theme", saved);
+        var raw = localStorage.getItem("mg-portal-prefs");
+        if (raw) {
+          var p = JSON.parse(raw);
+          if (p.mode) document.documentElement.setAttribute("data-theme", p.mode);
+          if (p.preset) document.documentElement.setAttribute("data-preset", p.preset);
+          if (p.surface) document.documentElement.setAttribute("data-surface", p.surface);
+          if (p.accent) document.documentElement.style.setProperty("--accent", p.accent);
+          if (p.accent2) document.documentElement.style.setProperty("--accent-2", p.accent2);
+        } else {
+          var saved = localStorage.getItem("mg-theme");
+          if (saved === "light" || saved === "dark" || saved === "auto") {
+            document.documentElement.setAttribute("data-theme", saved);
+          }
         }
       } catch (e) {}
     })();
@@ -100,6 +110,99 @@
     </div>
   </div>
 
+  <!-- Theme Studio Modal -->
+  <div id="theme-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="theme-modal-title">
+    <div class="modal-card modal-wide">
+      <div class="trip-modal-head">
+        <div>
+          <h2 id="theme-modal-title">Theme Studio</h2>
+          <p class="muted small">Customize colors, surface style &amp; your geometric ZS EV</p>
+        </div>
+        <button id="theme-modal-close" type="button" class="icon-btn" aria-label="Close theme studio">
+          <svg viewBox="0 0 24 24" class="svg-icon sm"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+
+      <div class="studio-section">
+        <span class="studio-label">Appearance</span>
+        <div class="studio-seg" role="group" aria-label="Appearance mode">
+          <button type="button" class="studio-opt" data-mode="auto">Auto</button>
+          <button type="button" class="studio-opt" data-mode="light">Light</button>
+          <button type="button" class="studio-opt" data-mode="dark">Dark</button>
+          <button type="button" class="studio-opt" data-mode="oled">OLED</button>
+        </div>
+      </div>
+
+      <div class="studio-section">
+        <span class="studio-label">Portal Theme Preset</span>
+        <div class="preset-grid" role="group" aria-label="Portal color preset">
+          <button type="button" class="preset-swatch" data-preset="electric">
+            <span class="swatch-dot" style="background: linear-gradient(135deg,#38bdf8,#818cf8)"></span>
+            <span>Electric</span>
+          </button>
+          <button type="button" class="preset-swatch" data-preset="emerald">
+            <span class="swatch-dot" style="background: linear-gradient(135deg,#10b981,#06b6d4)"></span>
+            <span>Emerald</span>
+          </button>
+          <button type="button" class="preset-swatch" data-preset="crimson">
+            <span class="swatch-dot" style="background: linear-gradient(135deg,#f43f5e,#fb7185)"></span>
+            <span>Crimson</span>
+          </button>
+          <button type="button" class="preset-swatch" data-preset="violet">
+            <span class="swatch-dot" style="background: linear-gradient(135deg,#a855f7,#6366f1)"></span>
+            <span>Violet</span>
+          </button>
+          <button type="button" class="preset-swatch" data-preset="amber">
+            <span class="swatch-dot" style="background: linear-gradient(135deg,#f59e0b,#f97316)"></span>
+            <span>Sunset</span>
+          </button>
+          <button type="button" class="preset-swatch" data-preset="mono">
+            <span class="swatch-dot" style="background: linear-gradient(135deg,#94a3b8,#475569)"></span>
+            <span>Mono</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="studio-section studio-row">
+        <div>
+          <span class="studio-label" style="margin:0">Custom Accent Color</span>
+          <p class="muted small" style="margin:2px 0 0">Override preset with any color</p>
+        </div>
+        <label class="color-picker-pill">
+          <input id="custom-accent-input" type="color" value="#38bdf8" aria-label="Custom accent color" />
+          <span id="custom-accent-hex" class="mono small">#38bdf8</span>
+        </label>
+      </div>
+
+      <div class="studio-section">
+        <span class="studio-label">Card Surface Style</span>
+        <div class="studio-seg" role="group" aria-label="Card surface style">
+          <button type="button" class="studio-opt" data-surface="glass">Glass</button>
+          <button type="button" class="studio-opt" data-surface="solid">Solid</button>
+          <button type="button" class="studio-opt" data-surface="minimal">Minimal</button>
+        </div>
+      </div>
+
+      <div class="studio-section">
+        <span class="studio-label">Geometric ZS EV Color</span>
+        <div class="car-color-row" role="group" aria-label="Geometric car color">
+          <button type="button" class="car-swatch active" data-car-color="accent" title="Match portal accent">Auto</button>
+          <button type="button" class="car-swatch" data-car-color="cyan" title="Electric Cyan" style="background:#38bdf8"></button>
+          <button type="button" class="car-swatch" data-car-color="crimson" title="Glaze Red" style="background:#f43f5e"></button>
+          <button type="button" class="car-swatch" data-car-color="emerald" title="EV Emerald" style="background:#10b981"></button>
+          <button type="button" class="car-swatch" data-car-color="indigo" title="Cosmic Indigo" style="background:#6366f1"></button>
+          <button type="button" class="car-swatch" data-car-color="amber" title="Solar Amber" style="background:#f59e0b"></button>
+          <button type="button" class="car-swatch" data-car-color="graphite" title="Graphite" style="background:#64748b"></button>
+        </div>
+      </div>
+
+      <div class="modal-actions trip-modal-actions">
+        <button id="theme-reset-btn" type="button" class="btn-soft">Reset Default</button>
+        <button id="theme-done-btn" type="button" class="btn-solid">Done</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
@@ -132,6 +235,11 @@
             <svg viewBox="0 0 24 24" class="svg-icon xs"><path d="M20.5 14A8.5 8.5 0 1 1 10 3.5a6.8 6.8 0 0 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
           </button>
         </div>
+
+        <button id="theme-studio-btn" type="button" class="studio-trigger" title="Customize portal theme" aria-label="Customize theme">
+          <svg viewBox="0 0 24 24" class="svg-icon xs"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="9" cy="10" r="1.2" fill="currentColor"/><circle cx="14.5" cy="9" r="1.2" fill="currentColor"/><circle cx="15.5" cy="13.5" r="1.2" fill="currentColor"/><circle cx="9.5" cy="14.5" r="1.2" fill="currentColor"/></svg>
+          <span>Theme</span>
+        </button>
 
         <button id="logout-btn" type="button" class="icon-btn hidden" title="Lock dashboard" aria-label="Lock dashboard">
           <svg viewBox="0 0 24 24" class="svg-icon sm"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -205,13 +313,13 @@
           </div>
         </div>
 
-        <!-- Rotating Car Studio Render -->
+        <!-- Rotating Geometric MG ZS EV Stage -->
         <div class="stage-viewport">
           <div class="stage-glow" aria-hidden="true"></div>
-          <img id="car-img-fl" class="car-render active" src="/static/img/mg_fl.jpg" alt="MG ZS EV Front Left view" draggable="false" />
-          <img id="car-img-fr" class="car-render" src="/static/img/mg_fr.jpg" alt="MG ZS EV Front Right view" draggable="false" />
-          <img id="car-img-rr" class="car-render" src="/static/img/mg_rr.jpg" alt="MG ZS EV Rear Right view" draggable="false" />
-          <img id="car-img-rl" class="car-render" src="/static/img/mg_rl.jpg" alt="MG ZS EV Rear Left view" draggable="false" />
+          <div id="car-img-fl" class="car-render geo-slot active" data-angle="fl"></div>
+          <div id="car-img-fr" class="car-render geo-slot" data-angle="fr"></div>
+          <div id="car-img-rr" class="car-render geo-slot" data-angle="rr"></div>
+          <div id="car-img-rl" class="car-render geo-slot" data-angle="rl"></div>
 
           <button id="rotate-prev" type="button" class="arrow-fab left" aria-label="Rotate car left">
             <svg viewBox="0 0 24 24" class="svg-icon sm"><path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -729,6 +837,7 @@
     </button>
   </nav>
 
+  <script src="/static/car_art.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>
