@@ -32,7 +32,7 @@
   --chart-grid: rgba(255, 255, 255, 0.08);
   --chart-label: #7c8aa3;
   --dock-bg: rgba(12, 16, 25, 0.86);
-  --stage-bg: linear-gradient(180deg, #f3f5f9 0%, #e7ebf1 100%);
+  --stage-bg: #eef1f5;
   --stage-ink: #0f172a;
   --stage-muted: #475569;
   --stage-chip-bg: rgba(255, 255, 255, 0.78);
@@ -160,7 +160,7 @@
   --border: rgba(255, 255, 255, 0.09);
   --border-strong: rgba(255, 255, 255, 0.16);
   --dock-bg: rgba(0, 0, 0, 0.92);
-  --stage-bg: linear-gradient(180deg, #f3f5f9 0%, #e7ebf1 100%);
+  --stage-bg: #eef1f5;
 }
 
 /* Surface Styles */
@@ -183,21 +183,19 @@
 
 /* Theme Studio Trigger & Modal */
 .studio-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
   height: 34px;
-  padding: 0 11px;
-  border-radius: 999px;
+  padding: 0;
+  border-radius: 50%;
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--text-strong);
-  font-size: 0.74rem;
-  font-weight: 650;
   cursor: pointer;
-  transition: border-color 0.16s ease, transform 0.14s ease;
+  transition: border-color 0.16s ease, transform 0.14s ease, color 0.16s ease;
 }
-.studio-trigger:hover { border-color: var(--accent); transform: translateY(-1px); }
+.studio-trigger:hover { border-color: var(--accent); color: var(--accent); transform: translateY(-1px); }
 
 .studio-section { margin-bottom: 16px; text-align: left; }
 .studio-label {
@@ -545,7 +543,7 @@ html, body {
   background: var(--stage-bg);
   color: var(--stage-ink);
   overflow: hidden;
-  padding: 20px 20px 16px;
+  padding: 16px 18px 14px;
   box-shadow: var(--shadow);
   border: 1.5px solid var(--border-strong);
   user-select: none;
@@ -631,34 +629,36 @@ html, body {
 }
 .lock-glyph { display: grid; place-items: center; }
 
-/* Stage Car Viewport */
+/* Stage Car Viewport — Scales Dynamically with Screen Aspect Ratio */
 .stage-viewport {
   position: relative;
-  height: clamp(220px, 38vw, 355px);
-  margin: -18px -20px -10px;
+  height: clamp(160px, min(28vw, 29vh), 255px);
+  margin: -6px -10px 0;
   display: grid;
   place-items: center;
   overflow: hidden;
 }
 .stage-glow {
   position: absolute;
-  bottom: 12px;
-  width: 62%;
-  height: 36px;
+  bottom: 10px;
+  width: 52%;
+  height: 24px;
   border-radius: 50%;
-  background: radial-gradient(ellipse, rgba(15, 23, 42, 0.18) 0%, transparent 72%);
+  background: radial-gradient(ellipse, rgba(15, 23, 42, 0.14) 0%, transparent 72%);
   pointer-events: none;
 }
 
 .car-render {
   position: absolute;
   inset: 0;
+  margin: auto;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: center 55%;
+  max-width: 560px;
+  object-fit: contain;
+  object-position: center center;
   opacity: 0;
-  transform: scale(0.97);
+  transform: scale(0.96);
   transition: opacity 0.34s ease, transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
 }
@@ -1498,8 +1498,8 @@ button:disabled, a.disabled { opacity: 0.42; pointer-events: none; cursor: not-a
   .app-frame { padding: 12px 12px 104px; }
   .desktop-nav { display: none; }
   .mobile-dock { display: grid; }
-  .hero-stage { padding: 16px 14px 14px; border-radius: 22px; }
-  .stage-viewport { margin: -10px -14px -6px; height: 220px; }
+  .hero-stage { padding: 14px 12px 12px; border-radius: 22px; }
+  .stage-viewport { margin: -4px -8px 0; height: clamp(150px, min(42vw, 26vh), 215px); }
   .wheel-pill { padding: 5px 9px; font-size: 0.72rem; }
   .dock-circle { width: 46px; height: 46px; }
   .dock-label { font-size: 0.68rem; }
