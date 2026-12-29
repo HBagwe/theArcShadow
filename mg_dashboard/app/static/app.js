@@ -3,19 +3,13 @@
 
   const CIRCUMFERENCE = 2 * Math.PI * 90;
   const WHEEL_ORDER = ["fl", "fr", "rr", "rl"];
-  const WHEEL_LABELS = {
-    fl: "Front Left",
-    fr: "Front Right",
-    rr: "Rear Right",
-    rl: "Rear Left",
-  };
-
   const $ = (id) => document.getElementById(id);
 
   let eventSource = null;
   let currentState = null;
+  let cachedHistoryPoints = [];
   let historyHours = 24;
-  let mapVisible = false;
+  let mapLoaded = false;
   let pendingAction = null;
   let cooldownTimer = null;
   let toastTimer = null;
@@ -24,48 +18,63 @@
   let autoRotateTimer = null;
   let dragStartX = null;
 
-  /* ---------------- Theme Management (Auto / Light / Dark) ---------------- */
+  const LOCK_SVG = `<svg viewBox="0 0 24 24" class="svg-icon xs"><rect x="5" y="11" width="14" height="9" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+  const UNLOCK_SVG = `<svg viewBox="0 0 24 24" class="svg-icon xs"><rect x="5" y="11" width="14" height="9" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 11V8a3.5 3.5 0 0 1 6.7-1.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+
+  /* ---------------- Theme (Auto System / Light / Dark) ---------------- */
   function applyTheme(choice) {
     const valid = ["auto", "light", "dark"].includes(choice) ? choice : "auto";
     document.documentElement.setAttribute("data-theme", valid);
-    try {
-      localStorage.setItem("mg-theme", valid);
-    } catch (e) {}
-    document.querySelectorAll(".theme-btn").forEach((btn) => {
+    try { localStorage.setItem("mg-theme", valid); } catch (e) {}
+    document.querySelectorAll(".theme-opt").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.themeChoice === valid);
     });
+    if (cachedHistoryPoints.length) renderCharts();
   }
 
   function initTheme() {
     let saved = "auto";
-    try {
-      saved = localStorage.getItem("mg-theme") || "auto";
-    } catch (e) {}
+    try { saved = localStorage.getItem("mg-theme") || "auto"; } catch (e) {}
     applyTheme(saved);
-
-    document.querySelectorAll(".theme-btn").forEach((btn) => {
+    document.querySelectorAll(".theme-opt").forEach((btn) => {
       btn.addEventListener("click", () => applyTheme(btn.dataset.themeChoice));
     });
-
     if (window.matchMedia) {
       window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
-        if (document.documentElement.getAttribute("data-theme") === "auto") {
-          if (currentState) renderHistoryChartsIfCached();
+        if (document.documentElement.getAttribute("data-theme") === "auto" && cachedHistoryPoints.length) {
+          renderCharts();
         }
       });
     }
   }
 
-  let cachedHistoryPoints = [];
-
-  /* ---------------- Rotating Wheel-Side Car Showcase ---------------- */
-  function selectWheelAngle(wheel, direction = 1) {
-    if (!WHEEL_ORDER.includes(wheel)) return;
-    if (wheel === activeWheel) {
-      updateActiveAngleBadge();
-      return;
+  /* ---------------- App Navigation Tabs ---------------- */
+  function switchTab(tabName) {
+    document.querySelectorAll(".tab-panel").forEach((p) => {
+      p.classList.toggle("active", p.id === `tab-${tabName}`);
+    });
+    document.querySelectorAll(".nav-tab, .dock-nav-item").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.tab === tabName);
+    });
+    if (tabName === "insights" || tabName === "charge") {
+      if (cachedHistoryPoints.length) renderCharts();
+      else loadHistory();
     }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
+  function initNavigation() {
+    document.querySelectorAll(".nav-tab, .dock-nav-item").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+    document.querySelectorAll("[data-jump-tab]").forEach((el) => {
+      el.addEventListener("click", () => switchTab(el.dataset.jumpTab));
+    });
+  }
+
+  /* ---------------- Interactive Rotating Car Showcase ---------------- */
+  function selectWheelAngle(wheel, direction = 1) {
+    if (!WHEEL_ORDER.includes(wheel) || wheel === activeWheel) return;
     const prevImg = $(`car-img-${activeWheel}`);
     const nextImg = $(`car-img-${wheel}`);
     activeWheel = wheel;
@@ -74,58 +83,39 @@
     if (nextImg) {
       nextImg.classList.remove("active", "enter-left", "enter-right");
       nextImg.classList.add(direction >= 0 ? "enter-right" : "enter-left");
-      // Force reflow so the directional entrance animates smoothly
       void nextImg.offsetWidth;
       nextImg.classList.remove("enter-left", "enter-right");
       nextImg.classList.add("active");
     }
-
-    document.querySelectorAll(".wheel-btn").forEach((btn) => {
+    document.querySelectorAll(".wheel-pill").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.wheel === activeWheel);
     });
-    updateActiveAngleBadge();
   }
 
   function stepWheel(delta) {
     const idx = WHEEL_ORDER.indexOf(activeWheel);
-    const nextIdx = (idx + delta + WHEEL_ORDER.length) % WHEEL_ORDER.length;
-    selectWheelAngle(WHEEL_ORDER[nextIdx], delta);
+    selectWheelAngle(WHEEL_ORDER[(idx + delta + WHEEL_ORDER.length) % WHEEL_ORDER.length], delta);
   }
 
   function toggleAutoRotate() {
     const btn = $("autorotate-btn");
-    const label = $("autorotate-label");
     if (autoRotateTimer) {
       clearInterval(autoRotateTimer);
       autoRotateTimer = null;
       btn.setAttribute("aria-pressed", "false");
-      label.textContent = "Auto-Rotate";
+      $("autorotate-label").textContent = "360°";
     } else {
-      autoRotateTimer = setInterval(() => stepWheel(1), 2400);
+      autoRotateTimer = setInterval(() => stepWheel(1), 2200);
       btn.setAttribute("aria-pressed", "true");
-      label.textContent = "Stop";
+      $("autorotate-label").textContent = "Stop";
     }
-  }
-
-  function updateActiveAngleBadge() {
-    $("active-wheel-label").textContent = WHEEL_LABELS[activeWheel] || activeWheel.toUpperCase();
-    const ty = currentState && currentState.telemetry ? currentState.telemetry.tyres : {};
-    const keyMap = {
-      fl: "front_left_psi",
-      fr: "front_right_psi",
-      rl: "rear_left_psi",
-      rr: "rear_right_psi",
-    };
-    const psi = ty[keyMap[activeWheel]];
-    $("active-wheel-psi").textContent = psi !== null && psi !== undefined ? `${fmt(psi, 1)} PSI` : "-- PSI";
   }
 
   function initTurntable() {
     $("rotate-prev").addEventListener("click", () => stepWheel(-1));
     $("rotate-next").addEventListener("click", () => stepWheel(1));
     $("autorotate-btn").addEventListener("click", toggleAutoRotate);
-
-    document.querySelectorAll(".wheel-btn").forEach((btn) => {
+    document.querySelectorAll(".wheel-pill").forEach((btn) => {
       btn.addEventListener("click", () => {
         const nextIdx = WHEEL_ORDER.indexOf(btn.dataset.wheel);
         const curIdx = WHEEL_ORDER.indexOf(activeWheel);
@@ -133,7 +123,7 @@
       });
     });
 
-    const stage = $("car-stage");
+    const stage = $("hero-stage");
     stage.addEventListener("pointerdown", (e) => {
       if (e.target.closest("button")) return;
       dragStartX = e.clientX;
@@ -142,117 +132,62 @@
       if (dragStartX === null) return;
       const dx = e.clientX - dragStartX;
       dragStartX = null;
-      if (Math.abs(dx) > 36) stepWheel(dx < 0 ? 1 : -1);
+      if (Math.abs(dx) > 34) stepWheel(dx < 0 ? 1 : -1);
     });
     stage.addEventListener("pointercancel", () => { dragStartX = null; });
     stage.addEventListener("keydown", (e) => {
       if (e.key === "ArrowLeft") stepWheel(-1);
       if (e.key === "ArrowRight") stepWheel(1);
     });
-
-    // 3D View / Top-Down toggle
-    document.querySelectorAll(".seg-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const mode = btn.dataset.viewMode;
-        document.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
-        $("turntable-panel").classList.toggle("hidden", mode !== "turntable");
-        $("schematic-panel").classList.toggle("hidden", mode !== "schematic");
-      });
-    });
   }
 
   /* ---------------- Utilities ---------------- */
-  function showToast(message, isError = false) {
+  function showToast(msg, isError = false) {
     const el = $("toast");
-    el.textContent = message;
+    el.textContent = msg;
     el.classList.toggle("error", isError);
     el.classList.remove("hidden");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.add("hidden"), 4000);
+    toastTimer = setTimeout(() => el.classList.add("hidden"), 3800);
   }
 
-  function fmt(val, digits = 1, fallback = "--") {
-    if (val === null || val === undefined || Number.isNaN(Number(val))) return fallback;
-    return Number(val).toFixed(digits);
+  function fmt(v, d = 1, fallback = "--") {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return fallback;
+    return Number(v).toFixed(d);
   }
-
-  function fmtTime(epochSec) {
-    if (!epochSec) return "--";
-    return new Date(epochSec * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  function fmtTime(ep) {
+    return ep ? new Date(ep * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "--";
   }
-
-  function fmtTimeFull(epochSec) {
-    if (!epochSec) return "--";
-    return new Date(epochSec * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  function fmtTimeFull(ep) {
+    return ep ? new Date(ep * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "--";
   }
-
-  function fmtDurationFromMin(minutes) {
-    if (minutes === null || minutes === undefined) return "--";
-    if (minutes <= 0) return "Complete";
-    const h = Math.floor(minutes / 60);
-    const m = Math.round(minutes % 60);
-    return h > 0 ? `${h}h ${m}m` : `${m}m`;
+  function fmtDurationMin(m) {
+    if (m === null || m === undefined) return "--";
+    if (m <= 0) return "Done";
+    const h = Math.floor(m / 60), r = Math.round(m % 60);
+    return h > 0 ? `${h}h ${r}m` : `${r}m`;
   }
-
-  function fmtDurationFromSec(sec) {
-    if (sec === null || sec === undefined) return "--";
-    return fmtDurationFromMin(Math.floor(sec / 60));
-  }
-
-  function setChip(id, text, tone = "") {
+  function setTag(id, text, tone = "") {
     const el = $(id);
     if (!el) return;
     el.textContent = text;
-    el.className = tone ? `chip ${tone}` : "chip";
+    el.className = tone ? `tag ${tone}` : "tag";
   }
-
   function classifyPsi(psi) {
     if (psi === null || psi === undefined) return "";
     if (psi < 29 || psi > 45) return "low";
     if (psi < 31 || psi > 41) return "warn";
     return "ok";
   }
-
-  function setTpms(id, label, psi) {
-    const el = $(id);
-    if (!el) return;
-    el.innerHTML = `<span>${label}</span><strong>${psi !== null && psi !== undefined ? `${fmt(psi, 1)} PSI` : "-- PSI"}</strong>`;
-    el.className = "tpms-badge";
-    const tone = classifyPsi(psi);
-    if (tone) el.classList.add(tone);
-  }
-
-  function setWheelButtonPsi(key, psi) {
-    const textEl = $(`wpsi-${key}`);
-    if (textEl) textEl.textContent = psi !== null && psi !== undefined ? `${fmt(psi, 1)} PSI` : "-- PSI";
-    const btn = document.querySelector(`.wheel-btn[data-wheel="${key}"]`);
-    if (btn) {
-      btn.classList.remove("ok", "warn", "low");
-      const tone = classifyPsi(psi);
-      if (tone) btn.classList.add(tone);
-    }
-  }
-
   function togglePanel(id, isOpen, cls = "panel-open") {
     const el = $(id);
     if (el) el.classList.toggle(cls, Boolean(isOpen));
   }
-
-  function setTextWithUnit(id, value, unit, digits = 1) {
-    const el = $(id);
-    if (!el) return;
-    el.innerHTML = `${fmt(value, digits)} <small>${unit}</small>`;
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
-  function escapeHtml(str) {
-    return String(str)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
-  }
-
-  /* ---------------- API & Auth ---------------- */
+  /* ---------------- Auth & API ---------------- */
   async function apiFetch(path, options = {}) {
     const res = await fetch(path, {
       credentials: "same-origin",
@@ -267,20 +202,16 @@
   }
 
   function showAuthOverlay() {
-    if (eventSource) {
-      eventSource.close();
-      eventSource = null;
-    }
+    if (eventSource) { eventSource.close(); eventSource = null; }
     $("auth-overlay").classList.remove("hidden");
     $("auth-token-input").focus();
   }
-
   function hideAuthOverlay() {
     $("auth-overlay").classList.add("hidden");
     $("auth-error").classList.add("hidden");
   }
 
-  /* ---------------- Render State ---------------- */
+  /* ---------------- Render Live Telemetry ---------------- */
   function renderState(data) {
     currentState = data;
     const v = data.vehicle || {};
@@ -293,156 +224,139 @@
     const gps = t ? t.gps : null;
 
     // Header
-    const displayTitle = v.brand && v.model ? `${v.brand} ${v.model}` : (v.name || "MG ZS EV");
-    $("vehicle-name").textContent = displayTitle;
+    const carTitle = v.brand && v.model ? `${v.brand} ${v.model}` : (v.name || "MG ZS EV");
+    $("vehicle-name").textContent = carTitle;
     $("vehicle-vin").textContent = v.vin_masked || "—";
-    $("car-subtitle").textContent = [
-      v.model_year,
+    $("header-meta").textContent = [
       v.color_name,
-      "Drag or tap a wheel side to rotate",
+      data.last_updated ? `Updated ${fmtTime(data.last_updated)}` : "Waiting…",
     ].filter(Boolean).join(" • ");
-    $("last-updated-text").textContent = data.last_updated
-      ? `Updated ${fmtTimeFull(data.last_updated)}`
-      : "Awaiting first reading…";
 
-    const pill = $("state-pill");
-    const dot = $("stream-dot");
+    const badge = $("state-dot");
     const st = data.connection_state;
-    if (st === "connected") {
-      pill.textContent = "LIVE";
-      pill.className = "status-pill live";
-      dot.className = "pulse-dot";
-    } else if (st === "saved") {
-      pill.textContent = "SAVED CACHE";
-      pill.className = "status-pill saved";
-      dot.className = "pulse-dot";
-    } else if (st === "demo") {
-      pill.textContent = "DEMO MODE";
-      pill.className = "status-pill demo";
-      dot.className = "pulse-dot";
-    } else if (st === "polling" || st === "starting") {
-      pill.textContent = st === "polling" ? "REFRESHING…" : "STARTING…";
-      pill.className = "status-pill saved";
-      dot.className = "pulse-dot offline";
-    } else {
-      const labels = {
-        mfa_required: "MFA REQUIRED",
-        login_rejected: "LOGIN REJECTED",
-        unreachable: "UNREACHABLE",
-        error: "OFFLINE",
-      };
-      pill.textContent = labels[st] || st.toUpperCase();
-      pill.className = "status-pill error";
-      dot.className = "pulse-dot error";
-    }
-
+    const stMap = {
+      connected: ["live", "Live"],
+      saved: ["saved", "Saved"],
+      demo: ["demo", "Demo"],
+      polling: ["saved", "Updating"],
+      starting: ["saved", "Starting"],
+      mfa_required: ["error", "MFA Req."],
+      login_rejected: ["error", "Login Err"],
+      unreachable: ["error", "Offline"],
+      error: ["error", "Error"],
+    };
+    const [cls, txt] = stMap[st] || ["demo", st];
+    badge.className = `live-badge ${cls}`;
+    $("state-label").textContent = txt;
     $("logout-btn").classList.toggle("hidden", !cfg.auth_enabled);
 
-    // Banner
+    // Notice Strip
     const banner = $("context-banner");
     const demoControls = $("demo-controls");
     if (cfg.demo_mode) {
-      banner.className = "banner";
-      $("banner-title").textContent = "Demo Simulator:";
-      $("banner-message").textContent = "Simulated MG ZS EV data. Try switching scenarios:";
+      banner.className = "notice-strip";
+      $("banner-title").textContent = "Demo Mode";
+      $("banner-message").textContent = "Simulated MG ZS EV data";
       demoControls.classList.remove("hidden");
       const scenario = data.meta ? data.meta.demo_scenario : "charging";
-      demoControls.querySelectorAll(".pill-btn").forEach((btn) => {
-        btn.classList.toggle("active", btn.dataset.scenario === scenario);
-      });
+      demoControls.querySelectorAll(".pill-btn").forEach((b) => b.classList.toggle("active", b.dataset.scenario === scenario));
     } else if (["mfa_required", "login_rejected", "unreachable", "error"].includes(st)) {
-      banner.className = "banner error";
+      banner.className = "notice-strip error";
       $("banner-title").textContent = "Connection Notice:";
       $("banner-message").textContent = data.status_message;
       demoControls.classList.add("hidden");
-    } else if (st === "saved") {
-      banner.className = "banner info";
-      $("banner-title").textContent = "Saved Reading:";
-      $("banner-message").textContent = data.status_message;
-      demoControls.classList.add("hidden");
     } else {
-      banner.className = "banner hidden";
+      banner.className = "notice-strip hidden";
       demoControls.classList.add("hidden");
     }
 
-    startCooldownDisplay(data.manual_cooldown_remaining_s || 0);
+    startCooldown(data.manual_cooldown_remaining_s || 0);
 
-    // Summary Strip
+    // Hero Car Stage
     const soc = t ? t.soc : null;
-    const locked = o.locked;
     const isCharging = Boolean(c && c.is_charging);
     const isPlugged = Boolean(c && c.is_plugged_in);
+    const locked = o.locked;
 
-    $("sum-soc-val").textContent = soc !== null && soc !== undefined ? `${fmt(soc, soc % 1 ? 1 : 0)}%` : "--%";
-    $("sum-range-val").textContent = t && t.range_km !== null ? `${fmt(t.range_km, 0)} km` : "-- km";
-
-    const sumLockTile = $("sum-lock");
-    sumLockTile.className = "summary-tile";
-    if (locked === true) {
-      sumLockTile.classList.add("locked");
-      $("sum-lock-icon").textContent = "🔒";
-      $("sum-lock-val").textContent = "Locked";
-    } else if (locked === false) {
-      sumLockTile.classList.add("unlocked");
-      $("sum-lock-icon").textContent = "🔓";
-      $("sum-lock-val").textContent = "Unlocked";
-    } else {
-      $("sum-lock-icon").textContent = "🛡️";
-      $("sum-lock-val").textContent = "Unknown";
-    }
-
-    $("sum-charge-val").textContent = isCharging
-      ? `${fmt(c.charging_power_kw, 1)} kW`
+    $("hero-range").textContent = t && t.range_km !== null ? fmt(t.range_km, 0) : "--";
+    $("hero-soc").textContent = soc !== null && soc !== undefined ? `${fmt(soc, soc % 1 ? 1 : 0)}%` : "--%";
+    const clampedSoc = soc !== null && soc !== undefined ? Math.max(0, Math.min(100, soc)) : 0;
+    $("hero-batt-fill").style.width = `${clampedSoc}%`;
+    $("hero-charge-status").textContent = isCharging
+      ? `Charging ${fmt(c.charging_power_kw, 1)} kW`
       : isPlugged
-        ? (soc >= 99 ? "Full (Plugged)" : "Plugged In")
-        : "Unplugged";
+        ? (soc >= 99 ? "Full • Plugged In" : "Plugged In")
+        : (t && t.is_moving ? "Driving" : "Parked");
 
-    // Rotating Showcase Lock Halo & Badge
-    const stage = $("car-stage");
-    const badge = $("stage-lock-badge");
+    const stage = $("hero-stage");
+    const lockPill = $("hero-lock-pill");
     stage.classList.remove("locked", "unlocked");
-    badge.classList.remove("locked", "unlocked", "unknown");
+    lockPill.classList.remove("locked", "unlocked", "unknown");
     if (locked === true) {
       stage.classList.add("locked");
-      badge.classList.add("locked");
-      $("stage-lock-icon").textContent = "🔒";
-      $("stage-lock-text").textContent = "LOCKED";
+      lockPill.classList.add("locked");
+      $("hero-lock-icon").innerHTML = LOCK_SVG;
+      $("hero-lock-text").textContent = "Locked";
+      setTag("lock-chip", "Locked", "good");
+      $("svg-lock-glyph").textContent = "L";
     } else if (locked === false) {
       stage.classList.add("unlocked");
-      badge.classList.add("unlocked");
-      $("stage-lock-icon").textContent = "🔓";
-      $("stage-lock-text").textContent = "UNLOCKED";
+      lockPill.classList.add("unlocked");
+      $("hero-lock-icon").innerHTML = UNLOCK_SVG;
+      $("hero-lock-text").textContent = "Unlocked";
+      setTag("lock-chip", "Unlocked", "warn");
+      $("svg-lock-glyph").textContent = "U";
     } else {
-      badge.classList.add("unknown");
-      $("stage-lock-icon").textContent = "🛡️";
-      $("stage-lock-text").textContent = "STATUS UNKNOWN";
+      lockPill.classList.add("unknown");
+      $("hero-lock-icon").innerHTML = LOCK_SVG;
+      $("hero-lock-text").textContent = "Unknown";
+      setTag("lock-chip", "Unknown", "");
+      $("svg-lock-glyph").textContent = "?";
     }
 
-    // Wheel Side TPMS
-    setWheelButtonPsi("fl", ty.front_left_psi);
-    setWheelButtonPsi("fr", ty.front_right_psi);
-    setWheelButtonPsi("rl", ty.rear_left_psi);
-    setWheelButtonPsi("rr", ty.rear_right_psi);
-    setTpms("tpms-fl", "FL", ty.front_left_psi);
-    setTpms("tpms-fr", "FR", ty.front_right_psi);
-    setTpms("tpms-rl", "RL", ty.rear_left_psi);
-    setTpms("tpms-rr", "RR", ty.rear_right_psi);
-    updateActiveAngleBadge();
+    // Wheel Pills + Vehicle Schematic TPMS
+    const wheelVals = {
+      fl: ty.front_left_psi,
+      fr: ty.front_right_psi,
+      rl: ty.rear_left_psi,
+      rr: ty.rear_right_psi,
+    };
+    const validPsis = Object.values(wheelVals).filter((x) => x !== null && x !== undefined);
+    const avgPsi = validPsis.length ? validPsis.reduce((a, b) => a + b, 0) / validPsis.length : null;
+    Object.entries(wheelVals).forEach(([k, psi]) => {
+      const tone = classifyPsi(psi);
+      const hpEl = $(`hp-${k}`);
+      if (hpEl) hpEl.textContent = psi !== null && psi !== undefined ? `${fmt(psi, 1)}` : "--";
+      const pill = document.querySelector(`.wheel-pill[data-wheel="${k}"]`);
+      if (pill) {
+        pill.classList.remove("ok", "warn", "low");
+        if (tone) pill.classList.add(tone);
+      }
+      const node = $(`tpms-${k}`);
+      if (node) {
+        node.innerHTML = `<span>${k.toUpperCase()}</span><strong>${psi !== null && psi !== undefined ? `${fmt(psi, 1)} PSI` : "--"}</strong>`;
+        node.className = tone ? `tpms-node ${tone}` : "tpms-node";
+      }
+    });
 
-    // Schematic Panels & Openings
-    $("svg-lock-glyph").textContent = locked === false ? "🔓" : "🔒";
-    togglePanel("part-bonnet", o.bonnet_open);
-    togglePanel("part-boot", o.boot_open);
-    togglePanel("part-fl-door", o.driver_door_open);
-    togglePanel("part-fr-door", o.passenger_door_open);
-    togglePanel("part-rl-door", o.rear_left_door_open);
-    togglePanel("part-rr-door", o.rear_right_door_open);
-    togglePanel("part-sunroof", o.sunroof_open);
+    // AC Quick Action State
+    const acOn = Boolean(t && t.climate_running);
+    const acBtn = $("ac-toggle-btn");
+    acBtn.dataset.action = acOn ? "climate_off" : "climate_on";
+    acBtn.dataset.label = acOn ? "Turn off cabin AC" : "Start cabin AC";
+    $("ac-dock-circle").classList.toggle("active-on", acOn);
+    $("ac-dock-label").textContent = acOn ? "AC On" : "Climate";
 
-    const lightsOn = Boolean(lg.dipped_beam_on || lg.main_beam_on || lg.side_lights_on);
-    togglePanel("light-left", lightsOn, "on");
-    togglePanel("light-right", lightsOn, "on");
+    // Enable/disable controls
+    const ctrlEnabled = Boolean(cfg.controls_enabled);
+    document.querySelectorAll(".control-btn").forEach((b) => { b.disabled = !ctrlEnabled; });
+    $("controls-hint").textContent = cfg.demo_mode
+      ? "Demo simulator — commands update the car view immediately."
+      : ctrlEnabled
+        ? (cfg.has_control_pin ? "Tap any quick control — confirmation is always requested first." : "Add MG_CONTROL_PIN in Render/.env to enable remote commands.")
+        : "Read-only mode active. Set MG_ENABLE_CONTROLS=true and MG_CONTROL_PIN to unlock remote commands.";
 
+    // Openings
     const openList = [];
     if (o.driver_door_open) openList.push("Driver Door");
     if (o.passenger_door_open) openList.push("Passenger Door");
@@ -450,140 +364,141 @@
     if (o.rear_right_door_open) openList.push("Rear Right Door");
     if (o.boot_open) openList.push("Boot");
     if (o.bonnet_open) openList.push("Bonnet");
-    if (o.driver_window_open || o.passenger_window_open || o.rear_left_window_open || o.rear_right_window_open) {
-      openList.push("Window(s)");
-    }
     if (o.sunroof_open) openList.push("Sunroof");
+    const windowsOpen = o.driver_window_open || o.passenger_window_open || o.rear_left_window_open || o.rear_right_window_open;
+    if (windowsOpen) openList.push("Window(s)");
 
-    const chipsHtml = openList.length === 0
-      ? `<span class="mini-chip">All doors, boot &amp; windows closed</span>`
-      : openList.map((item) => `<span class="mini-chip warn">Open: ${item}</span>`).join("");
-    $("openings-summary").innerHTML = chipsHtml;
-    $("openings-summary-2").innerHTML = chipsHtml;
+    togglePanel("part-bonnet", o.bonnet_open);
+    togglePanel("part-boot", o.boot_open);
+    togglePanel("part-fl-door", o.driver_door_open);
+    togglePanel("part-fr-door", o.passenger_door_open);
+    togglePanel("part-rl-door", o.rear_left_door_open);
+    togglePanel("part-rr-door", o.rear_right_door_open);
+    togglePanel("part-sunroof", o.sunroof_open);
+    const lightsOn = Boolean(lg.dipped_beam_on || lg.main_beam_on || lg.side_lights_on);
+    togglePanel("light-left", lightsOn, "on");
+    togglePanel("light-right", lightsOn, "on");
 
-    // Battery & Range Card
+    $("openings-summary").innerHTML = openList.length === 0
+      ? `<span class="mini-pill ok">All doors, boot &amp; windows closed</span>`
+      : openList.map((x) => `<span class="mini-pill warn">Open: ${x}</span>`).join("");
+
+    // Home Bento Pods
+    setTag("home-plug-chip", isCharging ? "Charging" : isPlugged ? "Plugged" : "Unplugged", isCharging ? "cyan" : isPlugged ? "good" : "");
+    $("home-power-val").innerHTML = `${fmt(c ? c.charging_power_kw : 0, 1)} <small>kW</small>`;
+    $("home-charge-sub").textContent = isCharging
+      ? `${fmtDurationMin(c.charge_time_remaining_min)} remaining`
+      : isPlugged
+        ? (soc >= 99 ? "100% charged & connected" : "Connected • Idle")
+        : "No charger connected";
+
+    setTag("home-ac-chip", acOn ? "AC On" : "AC Off", acOn ? "cyan" : "");
+    $("home-temp-val").innerHTML = `${fmt(t ? t.interior_temperature : null, 1)} <small>°C</small>`;
+    $("home-ext-sub").textContent = `Outside ${fmt(t ? t.exterior_temperature : null, 1)} °C`;
+
+    const worstPsi = validPsis.some((p) => classifyPsi(p) === "low")
+      ? "bad"
+      : validPsis.some((p) => classifyPsi(p) === "warn")
+        ? "warn"
+        : "good";
+    setTag("home-tpms-chip", worstPsi === "good" ? "OK" : worstPsi === "warn" ? "Check" : "Alert", worstPsi);
+    $("home-tpms-val").innerHTML = `${fmt(avgPsi, 1)} <small>PSI avg</small>`;
+    $("home-doors-sub").textContent = openList.length ? `${openList.length} open: ${openList[0]}` : "All doors closed";
+
+    const auxV = t ? t.aux_battery_voltage : null;
+    const auxLabel = auxV === null ? "12V" : auxV < 12.0 ? "Low" : auxV < 12.4 ? "Fair" : auxV >= 13.2 ? "Charging" : "Healthy";
+    const auxTone = auxV === null ? "" : auxV < 12.0 ? "bad" : auxV < 12.4 ? "warn" : auxV >= 13.2 ? "cyan" : "good";
+    setTag("home-aux-chip", auxLabel, auxTone);
+    $("home-aux-val").innerHTML = `${fmt(auxV, 2)} <small>V</small>`;
+    $("home-odo-sub").textContent = t && t.odometer_km !== null ? `${Number(t.odometer_km).toLocaleString()} km` : "Odometer --";
+
+    // Charge Hub
     const arc = $("soc-arc");
-    const clampedSoc = soc !== null && soc !== undefined ? Math.max(0, Math.min(100, soc)) : 0;
     arc.style.strokeDasharray = `${CIRCUMFERENCE}`;
     arc.style.strokeDashoffset = `${CIRCUMFERENCE * (1 - clampedSoc / 100)}`;
-    if (soc !== null && soc < 20) arc.style.stroke = "url(#socGradLow)";
-    else if (soc !== null && soc < 35) arc.style.stroke = "url(#socGradWarn)";
-    else arc.style.stroke = "url(#socGradGood)";
-
+    arc.style.stroke = soc !== null && soc < 20 ? "url(#evGradLow)" : soc !== null && soc < 35 ? "url(#evGradWarn)" : "url(#evGradGood)";
     $("soc-value").textContent = soc !== null && soc !== undefined ? `${fmt(soc, soc % 1 ? 1 : 0)}%` : "--%";
-    $("range-value").textContent = t && t.range_km !== null ? `${fmt(t.range_km, 0)} km` : "-- km";
-    $("energy-value").textContent = c && c.battery_energy_kwh !== null ? `${fmt(c.battery_energy_kwh, 1)} kWh` : "-- kWh";
-    $("odometer-value").textContent = t && t.odometer_km !== null ? `${Number(t.odometer_km).toLocaleString()} km` : "-- km";
-    $("charge-bolt").classList.toggle("hidden", !isCharging);
-
-    if (isCharging) setChip("charge-state-chip", "CHARGING", "cyan");
-    else if (isPlugged) setChip("charge-state-chip", soc >= 99 ? "FULL" : "PLUGGED IN", "good");
-    else if (t && t.is_moving) setChip("charge-state-chip", "DRIVING", "good");
-    else setChip("charge-state-chip", "READY", "");
-
+    $("energy-value").textContent = `${fmt(c ? c.battery_energy_kwh : null, 1)} / ${fmt(c && c.total_battery_capacity_kwh ? c.total_battery_capacity_kwh : 50.3, 1)} kWh`;
     $("eta-value").textContent = isCharging && c && c.estimated_completion_time
-      ? fmtTime(c.estimated_completion_time)
-      : (soc >= 99 ? "100% Done" : "--");
+      ? `Full by ${fmtTime(c.estimated_completion_time)}`
+      : (soc >= 99 ? "Fully Charged" : (t && t.range_km !== null ? `${fmt(t.range_km, 0)} km range` : "—"));
 
-    // Charging Card
-    setChip("plug-chip", isPlugged ? "PLUGGED IN" : "UNPLUGGED", isPlugged ? "cyan" : "");
+    setTag("plug-chip", isPlugged ? "Plugged In" : "Unplugged", isPlugged ? "cyan" : "");
+    setTag("charge-state-chip", isCharging ? "Charging" : isPlugged ? "Ready" : "Idle", isCharging ? "cyan" : isPlugged ? "good" : "");
     $("charging-headline").textContent = isCharging
-      ? `Charging at ${fmt(c.charging_power_kw, 2)} kW`
+      ? `Delivering ${fmt(c.charging_power_kw, 2)} kW`
       : isPlugged
-        ? (soc >= 99 ? "Fully charged & connected" : "Connected, waiting to charge")
-        : "No charger connected";
-    setTextWithUnit("chg-power", c ? c.charging_power_kw : 0, "kW", 2);
-    $("chg-remaining").textContent = isCharging && c ? fmtDurationFromMin(c.charge_time_remaining_min) : (soc >= 99 && isPlugged ? "Done" : "--");
+        ? (soc >= 99 ? "Battery full • cable connected" : "Cable connected • not charging")
+        : "Unplugged";
+    $("chg-power").innerHTML = `${fmt(c ? c.charging_power_kw : 0, 2)} <small>kW</small>`;
+    $("chg-remaining").textContent = isCharging && c ? fmtDurationMin(c.charge_time_remaining_min) : (soc >= 99 && isPlugged ? "Done" : "--");
     $("chg-voltage").textContent = c && c.charging_voltage ? `${fmt(c.charging_voltage, 1)} V` : "-- V";
     $("chg-current").textContent = c && c.charging_current ? `${fmt(c.charging_current, 1)} A` : "-- A";
     $("pack-voltage").textContent = c && c.working_voltage ? `${fmt(c.working_voltage, 1)} V` : "-- V";
     $("pack-current").textContent = c && c.working_current !== null && c.working_current !== undefined ? `${fmt(c.working_current, 1)} A` : "-- A";
-    $("chg-elapsed").textContent = c ? fmtDurationFromSec(c.charge_time_elapsed_s) : "--";
+    $("chg-elapsed").textContent = c && c.charge_time_elapsed_s !== null ? fmtDurationMin(Math.floor(c.charge_time_elapsed_s / 60)) : "--";
     $("since-charge").textContent = c && c.distance_since_last_charge_km !== null && c.distance_since_last_charge_km !== undefined ? `${fmt(c.distance_since_last_charge_km, 1)} km` : "-- km";
+    $("range-value").textContent = t && t.range_km !== null ? `${fmt(t.range_km, 0)} km` : "-- km";
     $("chg-station").textContent = c && (c.charging_pile_supplier || c.charging_pile_id)
       ? [c.charging_pile_supplier, c.charging_pile_id].filter(Boolean).join(" • ")
       : "Not connected";
 
-    // Climate & 12V Health
-    const acOn = Boolean(t && t.climate_running);
-    setChip("climate-chip", acOn ? "AC ON" : "AC OFF", acOn ? "cyan" : "");
-    setTextWithUnit("int-temp", t ? t.interior_temperature : null, "°C", 1);
-    setTextWithUnit("ext-temp", t ? t.exterior_temperature : null, "°C", 1);
-
-    const auxV = t ? t.aux_battery_voltage : null;
-    $("aux-voltage").textContent = auxV !== null && auxV !== undefined ? `${fmt(auxV, 2)} V` : "-- V";
-    const auxPct = auxV !== null && auxV !== undefined ? Math.max(4, Math.min(100, ((auxV - 11.2) / 3.4) * 100)) : 0;
+    // Vehicle Diagnostics
+    $("aux-voltage").textContent = auxV !== null ? `${fmt(auxV, 2)} V` : "-- V";
+    const auxPct = auxV !== null ? Math.max(5, Math.min(100, ((auxV - 11.2) / 3.4) * 100)) : 0;
     const auxBar = $("aux-bar");
     auxBar.style.width = `${auxPct}%`;
     auxBar.className = "bar-fill";
-    const verdict = $("aux-verdict");
-    if (auxV !== null && auxV < 12.0) {
-      auxBar.classList.add("low");
-      verdict.textContent = "• Low";
-      verdict.style.color = "var(--rose-text)";
-    } else if (auxV !== null && auxV < 12.4) {
-      auxBar.classList.add("warn");
-      verdict.textContent = "• Fair";
-      verdict.style.color = "var(--amber-text)";
-    } else if (auxV !== null && auxV >= 13.2) {
-      verdict.textContent = "• Charging";
-      verdict.style.color = "var(--accent)";
-    } else {
-      verdict.textContent = auxV !== null ? "• Healthy" : "";
-      verdict.style.color = "var(--emerald-text)";
-    }
+    if (auxV !== null && auxV < 12.0) auxBar.classList.add("low");
+    else if (auxV !== null && auxV < 12.4) auxBar.classList.add("warn");
+    $("aux-verdict").textContent = auxV === null
+      ? "No reading yet."
+      : auxV >= 13.2
+        ? "Actively being topped up by the high-voltage pack."
+        : auxV >= 12.4
+          ? "Healthy resting voltage."
+          : "Voltage looks low — avoid unnecessary wake-ups.";
 
+    $("odometer-value").textContent = t && t.odometer_km !== null ? `${Number(t.odometer_km).toLocaleString()} km` : "-- km";
     $("motion-status").textContent = t ? (t.is_moving ? "Driving" : "Parked") : "--";
     $("handbrake-status").textContent = o.handbrake === true ? "Engaged" : o.handbrake === false ? "Released" : "--";
     $("lights-status").textContent = lightsOn ? "On" : "Off";
-    const alertCount = t && Array.isArray(t.vehicle_alerts) ? t.vehicle_alerts.length : 0;
-    $("alerts-status").textContent = alertCount === 0 ? "None" : String(alertCount);
-    $("source-server").textContent = t && t.server ? `MG India (${t.server})` : cfg.demo_mode ? "Demo" : "auto";
+    $("temps-pair").textContent = `${fmt(t ? t.interior_temperature : null, 1)} / ${fmt(t ? t.exterior_temperature : null, 1)} °C`;
+    const alerts = t && Array.isArray(t.vehicle_alerts) ? t.vehicle_alerts.length : 0;
+    $("alerts-status").textContent = alerts === 0 ? "None" : String(alerts);
+    $("source-server").textContent = t && t.server ? `MG India (${t.server})` : (cfg.demo_mode ? "Demo" : "auto");
     $("next-poll").textContent = data.next_poll_at ? fmtTime(data.next_poll_at) : "--";
-
-    // Remote Controls
-    const ctrlEnabled = Boolean(cfg.controls_enabled);
-    setChip("controls-chip", cfg.demo_mode ? "DEMO" : ctrlEnabled ? "READY" : "DISABLED",
-      ctrlEnabled ? (cfg.demo_mode ? "warn" : "good") : "");
-    $("controls-hint").textContent = cfg.demo_mode
-      ? "Controls update the simulated car instantly."
-      : ctrlEnabled
-        ? (cfg.has_control_pin ? "Commands ask for confirmation before sending to MG India." : "Add MG_CONTROL_PIN in .env to send lock/unlock/AC commands.")
-        : "Disabled for safety. Set MG_ENABLE_CONTROLS=true and MG_CONTROL_PIN in .env to enable.";
-    document.querySelectorAll(".control-btn").forEach((btn) => { btn.disabled = !ctrlEnabled; });
+    setTag("climate-chip", acOn ? "AC On" : "AC Off", acOn ? "cyan" : "");
 
     // GPS
     if (gps && gps.latitude !== null && gps.longitude !== null) {
-      setChip("gps-chip", gps.gps_status || "FIX", "good");
+      setTag("gps-chip", gps.gps_status || "Fix", "good");
       $("gps-coords").textContent = `${fmt(gps.latitude, 5)}, ${fmt(gps.longitude, 5)}`;
-      $("gps-speed").textContent = `${fmt(gps.speed_kmh, 0)} km/h`;
+      $("gps-speed").innerHTML = `${fmt(gps.speed_kmh, 0)} <small>km/h</small>`;
       $("gps-heading").textContent = gps.heading_deg !== null ? `${gps.heading_deg}°` : "--°";
-      $("gps-alt").textContent = gps.altitude_m !== null ? `${gps.altitude_m} m` : "-- m";
+      $("gps-alt").innerHTML = `${gps.altitude_m !== null ? gps.altitude_m : "--"} <small>m</small>`;
       $("gps-sats").textContent = gps.satellites !== null ? String(gps.satellites) : "--";
       $("compass-needle").style.transform = `rotate(${gps.heading_deg || 0}deg)`;
 
       const gmaps = $("gmaps-link");
       gmaps.href = `https://www.google.com/maps?q=${gps.latitude},${gps.longitude}`;
       gmaps.classList.remove("disabled");
-
       const osm = $("osm-link");
       osm.href = `https://www.openstreetmap.org/?mlat=${gps.latitude}&mlon=${gps.longitude}#map=16/${gps.latitude}/${gps.longitude}`;
       osm.classList.remove("disabled");
-
-      if (mapVisible) updateMapIframe(gps.latitude, gps.longitude);
+      if (mapLoaded) loadMapFrame(gps.latitude, gps.longitude);
     } else {
-      setChip("gps-chip", "NO FIX", "");
+      setTag("gps-chip", "No Fix", "");
       $("gps-coords").textContent = "Location unavailable";
       $("gmaps-link").classList.add("disabled");
       $("osm-link").classList.add("disabled");
     }
 
     // Events
-    $("subscribers-label").textContent = `${data.active_subscribers || 1} viewer${data.active_subscribers === 1 ? "" : "s"} connected`;
-    const list = $("events-list");
+    $("subscribers-label").textContent = `${data.active_subscribers || 1} viewer${data.active_subscribers === 1 ? "" : "s"}`;
     const events = data.recent_events || [];
-    list.innerHTML = events.length === 0
-      ? `<li class="muted small">No events recorded yet.</li>`
+    $("events-list").innerHTML = events.length === 0
+      ? `<li class="muted small">No events yet.</li>`
       : events.map((ev) => `<li class="event-item ${ev.level === "warning" ? "warning" : ""}">
           <span class="event-time">${fmtTimeFull(ev.timestamp)}</span>
           <span class="event-cat">${escapeHtml(ev.category)}</span>
@@ -593,100 +508,97 @@
     if (Date.now() - lastHistoryFetch > 20000) loadHistory();
   }
 
-  function updateMapIframe(lat, lon) {
-    const delta = 0.008;
-    const bbox = `${lon - delta},${lat - delta},${lon + delta},${lat + delta}`;
-    const url = `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${lat},${lon}`;
-    const frame = $("osm-iframe");
-    if (frame.dataset.lastUrl !== url) {
-      frame.src = url;
-      frame.dataset.lastUrl = url;
+  function loadMapFrame(lat, lon) {
+    const d = 0.008;
+    const url = `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(`${lon - d},${lat - d},${lon + d},${lat + d}`)}&layer=mapnik&marker=${lat},${lon}`;
+    const iframe = $("osm-iframe");
+    if (iframe.dataset.url !== url) {
+      iframe.src = url;
+      iframe.dataset.url = url;
     }
+    $("map-placeholder").classList.add("hidden");
+    iframe.classList.remove("hidden");
   }
 
-  function startCooldownDisplay(seconds) {
+  function startCooldown(seconds) {
     clearInterval(cooldownTimer);
     const btn = $("refresh-btn");
-    const label = $("refresh-label");
+    const lbl = $("refresh-label");
     let left = Math.max(0, Math.round(seconds));
     if (left <= 0) {
       btn.disabled = false;
-      label.textContent = "Refresh";
+      lbl.textContent = "Refresh";
       return;
     }
     btn.disabled = true;
-    label.textContent = `${left}s`;
+    lbl.textContent = `${left}s`;
     cooldownTimer = setInterval(() => {
       left -= 1;
       if (left <= 0) {
         clearInterval(cooldownTimer);
         btn.disabled = false;
-        label.textContent = "Refresh";
+        lbl.textContent = "Refresh";
       } else {
-        label.textContent = `${left}s`;
+        lbl.textContent = `${left}s`;
       }
     }, 1000);
   }
 
-  /* ---------------- Theme-Aware SVG History Charts ---------------- */
-  function renderSparkline(containerId, latestId, points, key, color, unit, digits = 1, minFloor = null) {
-    const host = $(containerId);
-    const latestEl = $(latestId);
-    const valid = points.filter((p) => p[key] !== null && p[key] !== undefined);
+  /* ---------------- SVG History Charts ---------------- */
+  function drawChart(hostId, latestId, key, color, unit, digits, minFloor) {
+    const host = $(hostId);
+    if (!host) return;
+    const latestEl = latestId ? $(latestId) : null;
+    const valid = cachedHistoryPoints.filter((p) => p[key] !== null && p[key] !== undefined);
     if (valid.length < 2) {
-      host.innerHTML = `<div class="chart-empty">Collecting history…</div>`;
-      latestEl.textContent = valid.length === 1 ? `${fmt(valid[0][key], digits)} ${unit}` : `-- ${unit}`;
+      host.innerHTML = `<div class="chart-empty">Collecting data…</div>`;
+      if (latestEl) latestEl.textContent = valid.length === 1 ? `${fmt(valid[0][key], digits)} ${unit}` : `-- ${unit}`;
       return;
     }
+    if (latestEl) latestEl.textContent = `${fmt(valid[valid.length - 1][key], digits)} ${unit}`;
 
-    const latestVal = valid[valid.length - 1][key];
-    latestEl.textContent = `${fmt(latestVal, digits)} ${unit}`;
-
-    const W = 420, H = 128, padX = 8, padTop = 10, padBottom = 20;
+    const W = 440, H = 150, px = 8, pt = 14, pb = 22;
     const vals = valid.map((p) => Number(p[key]));
     let minV = minFloor !== null ? Math.min(minFloor, ...vals) : Math.min(...vals);
     let maxV = Math.max(...vals);
     if (maxV - minV < 0.1) { minV -= 1; maxV += 1; }
-
-    const xMin = valid[0].timestamp;
-    const xMax = Math.max(valid[valid.length - 1].timestamp, xMin + 1);
-    const coords = valid.map((p) => [
-      padX + ((p.timestamp - xMin) / (xMax - xMin)) * (W - padX * 2),
-      padTop + (1 - (Number(p[key]) - minV) / (maxV - minV)) * (H - padTop - padBottom),
+    const x0 = valid[0].timestamp, x1 = Math.max(valid[valid.length - 1].timestamp, x0 + 1);
+    const pts = valid.map((p) => [
+      px + ((p.timestamp - x0) / (x1 - x0)) * (W - px * 2),
+      pt + (1 - (Number(p[key]) - minV) / (maxV - minV)) * (H - pt - pb),
     ]);
-
-    const linePath = coords.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
-    const baseY = H - padBottom;
-    const areaPath = `${linePath} L${coords[coords.length - 1][0].toFixed(1)},${baseY} L${coords[0][0].toFixed(1)},${baseY} Z`;
-    const gradId = `grad-${containerId}`;
+    const line = pts.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+    const base = H - pb;
+    const area = `${line} L${pts[pts.length - 1][0].toFixed(1)},${base} L${pts[0][0].toFixed(1)},${base} Z`;
     const css = getComputedStyle(document.documentElement);
-    const gridColor = css.getPropertyValue("--chart-grid").trim() || "rgba(148,163,184,0.14)";
-    const labelColor = css.getPropertyValue("--chart-label").trim() || "#94a3b8";
+    const grid = css.getPropertyValue("--chart-grid").trim() || "rgba(255,255,255,0.08)";
+    const lbl = css.getPropertyValue("--chart-label").trim() || "#7c8aa3";
+    const gid = `g-${hostId}`;
 
-    host.innerHTML = `
-      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
-        <defs>
-          <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="${color}" stop-opacity="0.30"/>
-            <stop offset="100%" stop-color="${color}" stop-opacity="0.02"/>
-          </linearGradient>
-        </defs>
-        <line x1="${padX}" y1="${padTop}" x2="${W - padX}" y2="${padTop}" stroke="${gridColor}" stroke-dasharray="3 3"/>
-        <line x1="${padX}" y1="${baseY}" x2="${W - padX}" y2="${baseY}" stroke="${gridColor}"/>
-        <path d="${areaPath}" fill="url(#${gradId})"/>
-        <path d="${linePath}" fill="none" stroke="${color}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
-        <text x="${padX + 2}" y="${padTop + 10}" fill="${labelColor}" font-size="10">${fmt(maxV, digits === 0 ? 0 : 1)}</text>
-        <text x="${padX + 2}" y="${baseY - 4}" fill="${labelColor}" font-size="10">${fmt(minV, digits === 0 ? 0 : 1)}</text>
-        <text x="${padX}" y="${H - 4}" fill="${labelColor}" font-size="9.5">${fmtTime(xMin)}</text>
-        <text x="${W - padX}" y="${H - 4}" text-anchor="end" fill="${labelColor}" font-size="9.5">${fmtTime(xMax)}</text>
-      </svg>`;
+    host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${color}" stop-opacity="0.34"/>
+          <stop offset="100%" stop-color="${color}" stop-opacity="0.01"/>
+        </linearGradient>
+      </defs>
+      <line x1="${px}" y1="${pt}" x2="${W - px}" y2="${pt}" stroke="${grid}" stroke-dasharray="3 3"/>
+      <line x1="${px}" y1="${base}" x2="${W - px}" y2="${base}" stroke="${grid}"/>
+      <path d="${area}" fill="url(#${gid})"/>
+      <path d="${line}" fill="none" stroke="${color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="${px + 2}" y="${pt + 10}" fill="${lbl}" font-size="10">${fmt(maxV, digits === 0 ? 0 : 1)}</text>
+      <text x="${px + 2}" y="${base - 5}" fill="${lbl}" font-size="10">${fmt(minV, digits === 0 ? 0 : 1)}</text>
+      <text x="${px}" y="${H - 5}" fill="${lbl}" font-size="9.5">${fmtTime(x0)}</text>
+      <text x="${W - px}" y="${H - 5}" text-anchor="end" fill="${lbl}" font-size="9.5">${fmtTime(x1)}</text>
+    </svg>`;
   }
 
-  function renderHistoryChartsIfCached() {
-    renderSparkline("chart-soc", "chart-soc-latest", cachedHistoryPoints, "soc", "#10b981", "%", 1, 0);
-    renderSparkline("chart-power", "chart-power-latest", cachedHistoryPoints, "charging_power_kw", "#06b6d4", "kW", 2, 0);
-    renderSparkline("chart-range", "chart-range-latest", cachedHistoryPoints, "range_km", "#3b82f6", "km", 0, 0);
-    renderSparkline("chart-aux", "chart-aux-latest", cachedHistoryPoints, "aux_battery_voltage", "#f59e0b", "V", 2, null);
+  function renderCharts() {
+    drawChart("chart-soc", "chart-soc-latest", "soc", "#34d399", "%", 1, 0);
+    drawChart("chart-power", "chart-power-latest", "charging_power_kw", "#38bdf8", "kW", 2, 0);
+    drawChart("chart-power-charge", "chart-power-latest-dup", "charging_power_kw", "#38bdf8", "kW", 2, 0);
+    drawChart("chart-range", "chart-range-latest", "range_km", "#818cf8", "km", 0, 0);
+    drawChart("chart-aux", "chart-aux-latest", "aux_battery_voltage", "#fbbf24", "V", 2, null);
   }
 
   async function loadHistory() {
@@ -695,59 +607,50 @@
       const res = await apiFetch(`/api/history?hours=${historyHours}`);
       if (!res.ok) return;
       cachedHistoryPoints = await res.json();
-      renderHistoryChartsIfCached();
+      renderCharts();
     } catch (err) {
-      if (err.message !== "Unauthorized") console.warn("History fetch failed:", err);
+      if (err.message !== "Unauthorized") console.warn("History load failed:", err);
     }
   }
 
   function connectStream() {
     if (eventSource) eventSource.close();
     eventSource = new EventSource("/api/stream");
-    eventSource.onmessage = (event) => {
-      try {
-        renderState(JSON.parse(event.data));
-      } catch (err) {
-        console.warn("Malformed SSE payload:", err);
-      }
+    eventSource.onmessage = (e) => {
+      try { renderState(JSON.parse(e.data)); } catch (err) {}
     };
     eventSource.onerror = () => {
-      $("stream-dot").className = "pulse-dot offline";
+      $("state-dot").className = "live-badge error";
+      $("state-label").textContent = "Reconnecting";
     };
   }
 
   async function bootstrap() {
     try {
-      const statusRes = await fetch("/api/auth/status", { credentials: "same-origin" });
-      const auth = await statusRes.json();
-      if (auth.auth_enabled && !auth.authenticated) {
-        showAuthOverlay();
-        return;
-      }
+      const auth = await (await fetch("/api/auth/status", { credentials: "same-origin" })).json();
+      if (auth.auth_enabled && !auth.authenticated) { showAuthOverlay(); return; }
       hideAuthOverlay();
-      const stateRes = await apiFetch("/api/state");
-      if (stateRes.ok) renderState(await stateRes.json());
+      const res = await apiFetch("/api/state");
+      if (res.ok) renderState(await res.json());
       await loadHistory();
       connectStream();
     } catch (err) {
-      showToast("Unable to connect to dashboard backend.", true);
+      showToast("Unable to connect to dashboard.", true);
     }
   }
 
-  // Wire listeners
+  // Events
   $("auth-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const token = $("auth-token-input").value.trim();
     const res = await fetch("/api/auth/login", {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token }),
+      body: JSON.stringify({ token: $("auth-token-input").value.trim() }),
     });
     if (!res.ok) {
-      const errEl = $("auth-error");
-      errEl.textContent = "Invalid passcode. Please try again.";
-      errEl.classList.remove("hidden");
+      $("auth-error").textContent = "Invalid passcode.";
+      $("auth-error").classList.remove("hidden");
       return;
     }
     $("auth-token-input").value = "";
@@ -778,25 +681,18 @@
 
   document.querySelectorAll(".pill-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      try {
-        const res = await apiFetch("/api/demo/scenario", {
-          method: "POST",
-          body: JSON.stringify({ scenario: btn.dataset.scenario }),
-        });
-        if (res.ok) {
-          renderState(await res.json());
-          showToast(`Demo scenario: ${btn.dataset.scenario}`);
-        }
-      } catch (err) {
-        showToast("Could not switch demo scenario.", true);
-      }
+      const res = await apiFetch("/api/demo/scenario", {
+        method: "POST",
+        body: JSON.stringify({ scenario: btn.dataset.scenario }),
+      });
+      if (res.ok) { renderState(await res.json()); showToast(`Scenario: ${btn.dataset.scenario}`); }
     });
   });
 
   document.querySelectorAll(".control-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       pendingAction = btn.dataset.action;
-      $("confirm-title").textContent = "Confirm Remote Command";
+      $("confirm-title").textContent = "Confirm Command";
       $("confirm-body").textContent = `${btn.dataset.label}?`;
       $("confirm-overlay").classList.remove("hidden");
     });
@@ -817,29 +713,30 @@
       const result = await res.json();
       showToast(result.message, !result.ok);
     } catch (err) {
-      if (err.message !== "Unauthorized") showToast("Failed to send command.", true);
+      if (err.message !== "Unauthorized") showToast("Command failed.", true);
     }
   });
 
-  document.querySelectorAll(".tab-btn").forEach((btn) => {
+  document.querySelectorAll(".range-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       historyHours = Number(btn.dataset.hours);
-      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      document.querySelectorAll(".range-btn").forEach((b) => b.classList.toggle("active", b === btn));
       loadHistory();
     });
   });
 
   $("toggle-map-btn").addEventListener("click", () => {
-    mapVisible = !mapVisible;
-    $("map-embed-wrap").classList.toggle("hidden", !mapVisible);
-    $("toggle-map-btn").textContent = mapVisible ? "Hide Map" : "Preview Map";
-    if (mapVisible && currentState && currentState.telemetry && currentState.telemetry.gps) {
-      const { latitude, longitude } = currentState.telemetry.gps;
-      if (latitude !== null && longitude !== null) updateMapIframe(latitude, longitude);
+    mapLoaded = true;
+    const gps = currentState && currentState.telemetry ? currentState.telemetry.gps : null;
+    if (gps && gps.latitude !== null && gps.longitude !== null) {
+      loadMapFrame(gps.latitude, gps.longitude);
+    } else {
+      showToast("GPS coordinates unavailable yet.", true);
     }
   });
 
   initTheme();
+  initNavigation();
   initTurntable();
   bootstrap();
 })();
