@@ -16,7 +16,9 @@ from .models import (
     ControlResult,
     DashboardConfigInfo,
     DashboardStateResponse,
+    LiveTripCounters,
     TelemetrySnapshot,
+    TripsResponse,
     VehicleInfo,
 )
 from .provider import DemoProvider, MgIndiaProvider, PollOutcome, TelemetryProvider, mask_vin
@@ -61,6 +63,8 @@ class DashboardManager:
         self._last_history_record: float = 0.0
         self._last_prune: float = 0.0
         self._consecutive_auth_errors = 0
+        self._prev_snapshot: TelemetrySnapshot | None = None
+        self._idle_polls_on_active_trip = 0
 
     def config_info(self) -> DashboardConfigInfo:
         return DashboardConfigInfo(
@@ -104,6 +108,7 @@ class DashboardManager:
     async def start(self) -> None:
         if self.provider.is_demo:
             self.db.seed_demo_history_if_empty()
+            self.db.seed_demo_trips_if_empty()
             self.db.record_event("info", "system", "Dashboard started in Demo Mode (MG ZS EV India simulator)")
         else:
             self.db.record_event("info", "system", "Dashboard started in Live MG i-SMART India mode")
@@ -163,6 +168,7 @@ class DashboardManager:
                 self._consecutive_auth_errors = 0
 
             if outcome.snapshot is not None:
+                self._track_trip_transition(outcome.snapshot)
                 self._telemetry = outcome.snapshot
                 self._last_updated = outcome.snapshot.timestamp
                 now_mono = time.monotonic()
@@ -181,6 +187,110 @@ class DashboardManager:
 
             self._broadcast()
             return self.current_state()
+
+    def _track_trip_transition(self, snap: TelemetrySnapshot) -> None:
+        """Automatically detect, update, and finalize trips from telemetry polling."""
+        prev = self._prev_snapshot
+        self._prev_snapshot = snap
+
+        is_demo = snap.is_demo
+        active = self.db.get_active_trip_row(is_demo=is_demo)
+        charging = bool(snap.charge and snap.charge.is_charging)
+        plugged = bool(snap.charge and snap.charge.is_plugged_in)
+        odo_delta = 0.0
+        if prev is not None and prev.odometer_km is not None and snap.odometer_km is not None:
+            odo_delta = snap.odometer_km - prev.odometer_km
+        journey_changed = (
+            prev is not None
+            and prev.current_journey_id is not None
+            and snap.current_journey_id is not None
+            and prev.current_journey_id != snap.current_journey_id
+        )
+
+        driving_now = snap.is_moving or (odo_delta >= 0.2 and not charging)
+
+        if active is None:
+            if driving_now and not charging:
+                seed_snap = prev if (prev is not None and odo_delta >= 0.2 and not (prev.charge and prev.charge.is_charging)) else snap
+                trip_id = self.db.start_trip(seed_snap)
+                if seed_snap is not snap:
+                    self.db.update_active_trip(trip_id, snap, complete=False)
+                self._idle_polls_on_active_trip = 0
+                self.db.record_event("info", "trip", "Trip started automatically")
+            return
+
+        active_id = int(active["id"])
+        active_journey = active["journey_id"]
+        if journey_changed and active_journey is not None and snap.current_journey_id != active_journey:
+            self.db.update_active_trip(active_id, prev if prev is not None else snap, complete=True)
+            self._idle_polls_on_active_trip = 0
+            self.db.record_event("info", "trip", "Trip completed & logged")
+            if driving_now and not charging:
+                self.db.start_trip(snap)
+            return
+
+        if charging or plugged:
+            self.db.update_active_trip(active_id, snap, complete=True)
+            self._idle_polls_on_active_trip = 0
+            self.db.record_event("info", "trip", "Trip ended (charger connected)")
+            return
+
+        if driving_now:
+            should_finish = (not snap.is_moving) and bool(snap.openings.handbrake)
+            self.db.update_active_trip(active_id, snap, complete=should_finish)
+            self._idle_polls_on_active_trip = 0
+            if should_finish:
+                self.db.record_event("info", "trip", "Trip completed & saved")
+        else:
+            # Close active trip immediately in demo mode or after 2 consecutive parked polls (or handbrake engaged).
+            self._idle_polls_on_active_trip += 1
+            should_finish = is_demo or self._idle_polls_on_active_trip >= 2 or bool(snap.openings.handbrake)
+            self.db.update_active_trip(active_id, snap, complete=should_finish)
+            if should_finish:
+                self._idle_polls_on_active_trip = 0
+                self.db.record_event("info", "trip", "Trip completed & saved")
+
+    def get_trips_response(self, *, days: int = 30, limit: int = 50) -> TripsResponse:
+        active, trips, summary = self.db.get_trips(
+            is_demo=self.provider.is_demo,
+            days=days,
+            limit=limit,
+            tariff_inr_per_kwh=self.settings.ev_tariff_inr_per_kwh,
+            petrol_price_inr_per_l=self.settings.petrol_price_inr_per_l,
+            petrol_kmpl_baseline=self.settings.petrol_kmpl_baseline,
+        )
+        t = self._telemetry
+        c = t.charge if t else None
+        dist_slc = c.distance_since_last_charge_km if c else None
+        kwh_slc = c.power_usage_since_last_charge_kwh if c else None
+        wh_slc = round(kwh_slc * 1000.0 / dist_slc, 0) if (dist_slc and dist_slc >= 0.5 and kwh_slc and kwh_slc > 0) else None
+        km_kwh_slc = round(dist_slc / kwh_slc, 2) if (dist_slc and dist_slc >= 0.5 and kwh_slc and kwh_slc > 0) else None
+
+        # MG reports mileageOfDay / powerUsageOfDay in tenths (0.1 km / 0.1 kWh) on RvsChargingStatus.
+        day_km = round(c.mileage_of_day_raw * 0.1, 1) if (c and c.mileage_of_day_raw is not None) else None
+        day_kwh = round(c.power_usage_of_day_raw * 0.1, 2) if (c and c.power_usage_of_day_raw is not None) else None
+        j_km = round(t.current_journey_distance_raw * 0.1, 1) if (t and t.current_journey_distance_raw is not None) else None
+
+        live_counters = LiveTripCounters(
+            current_journey_id=t.current_journey_id if t else None,
+            current_journey_distance_km=j_km,
+            distance_since_last_charge_km=dist_slc,
+            power_usage_since_last_charge_kwh=kwh_slc,
+            since_last_charge_wh_per_km=wh_slc,
+            since_last_charge_km_per_kwh=km_kwh_slc,
+            mileage_of_day_km=day_km,
+            power_usage_of_day_kwh=day_kwh,
+        )
+        return TripsResponse(
+            is_demo=self.provider.is_demo,
+            tariff_inr_per_kwh=self.settings.ev_tariff_inr_per_kwh,
+            petrol_price_inr_per_l=self.settings.petrol_price_inr_per_l,
+            petrol_kmpl_baseline=self.settings.petrol_kmpl_baseline,
+            summary=summary,
+            active_trip=active,
+            trips=trips,
+            live_counters=live_counters,
+        )
 
     async def manual_refresh(self) -> tuple[bool, str, DashboardStateResponse]:
         if not self.provider.is_demo:

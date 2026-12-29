@@ -61,6 +61,9 @@ class Settings:
     cookie_secure: bool
     db_path: Path
     history_retention_days: int
+    ev_tariff_inr_per_kwh: float = 8.0
+    petrol_price_inr_per_l: float = 104.0
+    petrol_kmpl_baseline: float = 12.0
 
     @property
     def has_mg_credentials(self) -> bool:
@@ -112,4 +115,7 @@ def load_settings() -> Settings:
         cookie_secure=_as_bool(os.getenv("COOKIE_SECURE"), default=False),
         db_path=db_path,
         history_retention_days=_as_int(os.getenv("HISTORY_RETENTION_DAYS"), 30, minimum=1),
+        ev_tariff_inr_per_kwh=_as_float(os.getenv("EV_TARIFF_INR_PER_KWH"), 8.0, minimum=0.0),
+        petrol_price_inr_per_l=_as_float(os.getenv("PETROL_PRICE_INR_PER_L"), 104.0, minimum=0.0),
+        petrol_kmpl_baseline=_as_float(os.getenv("PETROL_KMPL_BASELINE"), 12.0, minimum=1.0),
     )

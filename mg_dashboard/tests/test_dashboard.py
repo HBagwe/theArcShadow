@@ -176,6 +176,87 @@ class TestDashboardAPI(unittest.TestCase):
                 events = client.get("/api/events").json()
                 self.assertGreaterEqual(len(events), 2)
 
+                # Trips & Drive Analytics
+                trips_resp = client.get("/api/trips?days=30")
+                self.assertEqual(trips_resp.status_code, 200)
+                trips_data = trips_resp.json()
+                self.assertGreaterEqual(trips_data["summary"]["trip_count"], 4)
+                self.assertIsNotNone(trips_data["summary"]["avg_wh_per_km"])
+                self.assertIsNotNone(trips_data["summary"]["avg_eco_score"])
+                self.assertGreater(trips_data["summary"]["total_petrol_saved_inr"], 0)
+
+                first_id = trips_data["trips"][0]["id"]
+                detail = client.get(f"/api/trips/{first_id}")
+                self.assertEqual(detail.status_code, 200)
+                self.assertEqual(detail.json()["id"], first_id)
+
+                csv_resp = client.get("/api/trips/export.csv?days=365")
+                self.assertEqual(csv_resp.status_code, 200)
+                self.assertIn("text/csv", csv_resp.headers["content-type"])
+                self.assertIn("wh_per_km", csv_resp.text)
+
+                del_resp = client.delete(f"/api/trips/{first_id}")
+                self.assertEqual(del_resp.status_code, 200)
+                self.assertEqual(client.get(f"/api/trips/{first_id}").status_code, 404)
+
+    def test_automatic_trip_tracking_and_eco_score(self) -> None:
+        from app.db import compute_eco_score, compute_trip_metrics
+        from app.models import GpsInfo, OpeningsStatus, TelemetrySnapshot
+
+        self.assertGreaterEqual(compute_eco_score(120.0), 90)
+        self.assertLess(compute_eco_score(210.0), 50)
+        m = compute_trip_metrics(
+            distance_km=20.0,
+            duration_min=40.0,
+            start_soc=80.0,
+            end_soc=74.0,
+            energy_used_kwh=None,
+            avg_speed_kmh=None,
+            tariff_inr_per_kwh=8.0,
+            petrol_price_inr_per_l=104.0,
+            petrol_kmpl_baseline=12.0,
+        )
+        self.assertAlmostEqual(m["energy_used_kwh"], 3.02, places=2)
+        self.assertAlmostEqual(m["avg_speed_kmh"], 30.0, places=1)
+        self.assertGreater(m["petrol_saved_inr"], 100.0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            app = create_app(settings=make_settings(Path(tmp), demo_mode=False))
+            manager = app.state.manager
+            db = app.state.db
+
+            import time
+            base_ts = int(time.time()) - 3600
+            s1 = TelemetrySnapshot(
+                timestamp=base_ts, odometer_km=50000.0, soc=80.0, is_moving=True, is_demo=False,
+                current_journey_id=77,
+                gps=GpsInfo(latitude=19.07, longitude=72.87, speed_kmh=35.0),
+                openings=OpeningsStatus(handbrake=False),
+            )
+            s2 = TelemetrySnapshot(
+                timestamp=base_ts + 1200, odometer_km=50012.5, soc=76.5, is_moving=True, is_demo=False,
+                current_journey_id=77,
+                gps=GpsInfo(latitude=19.12, longitude=72.89, speed_kmh=52.0),
+                openings=OpeningsStatus(handbrake=False),
+            )
+            s3 = TelemetrySnapshot(
+                timestamp=base_ts + 1500, odometer_km=50015.0, soc=75.8, is_moving=False, is_demo=False,
+                current_journey_id=77,
+                gps=GpsInfo(latitude=19.14, longitude=72.90, speed_kmh=0.0),
+                openings=OpeningsStatus(handbrake=True),
+            )
+            manager._track_trip_transition(s1)
+            manager._track_trip_transition(s2)
+            manager._track_trip_transition(s3)
+
+            active, trips, summary = db.get_trips(is_demo=False, days=30)
+            self.assertIsNone(active)
+            self.assertEqual(len(trips), 1)
+            self.assertAlmostEqual(trips[0].distance_km, 15.0, places=1)
+            self.assertEqual(trips[0].max_speed_kmh, 52.0)
+            self.assertIsNotNone(trips[0].eco_score)
+            self.assertEqual(summary.trip_count, 1)
+
     def test_auth_gate_protects_api(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             app = create_app(

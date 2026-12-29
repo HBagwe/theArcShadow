@@ -177,6 +177,73 @@ class DashboardConfigInfo(BaseModel):
     server_mode: str
 
 
+class TripRecord(BaseModel):
+    id: int
+    journey_id: int | None = None
+    title: str | None = None
+    status: Literal["active", "completed"] = "completed"
+    start_time: int
+    end_time: int | None = None
+    duration_min: float | None = None
+    start_odometer_km: float | None = None
+    end_odometer_km: float | None = None
+    distance_km: float = 0.0
+    start_soc: float | None = None
+    end_soc: float | None = None
+    soc_used_pct: float | None = None
+    energy_used_kwh: float | None = None
+    wh_per_km: float | None = None
+    km_per_kwh: float | None = None
+    avg_speed_kmh: float | None = None
+    max_speed_kmh: float | None = None
+    start_lat: float | None = None
+    start_lon: float | None = None
+    end_lat: float | None = None
+    end_lon: float | None = None
+    avg_interior_temp: float | None = None
+    avg_exterior_temp: float | None = None
+    climate_used: bool = False
+    eco_score: int | None = None
+    cost_inr: float | None = None
+    petrol_saved_inr: float | None = None
+    sample_count: int = 1
+    is_demo: bool = False
+
+
+class TripSummaryStats(BaseModel):
+    trip_count: int = 0
+    total_distance_km: float = 0.0
+    total_duration_min: float = 0.0
+    total_energy_kwh: float = 0.0
+    avg_wh_per_km: float | None = None
+    avg_km_per_kwh: float | None = None
+    avg_eco_score: int | None = None
+    total_cost_inr: float = 0.0
+    total_petrol_saved_inr: float = 0.0
+
+
+class LiveTripCounters(BaseModel):
+    current_journey_id: int | None = None
+    current_journey_distance_km: float | None = None
+    distance_since_last_charge_km: float | None = None
+    power_usage_since_last_charge_kwh: float | None = None
+    since_last_charge_wh_per_km: float | None = None
+    since_last_charge_km_per_kwh: float | None = None
+    mileage_of_day_km: float | None = None
+    power_usage_of_day_kwh: float | None = None
+
+
+class TripsResponse(BaseModel):
+    is_demo: bool
+    tariff_inr_per_kwh: float
+    petrol_price_inr_per_l: float
+    petrol_kmpl_baseline: float
+    summary: TripSummaryStats
+    active_trip: TripRecord | None = None
+    trips: list[TripRecord] = Field(default_factory=list)
+    live_counters: LiveTripCounters = Field(default_factory=LiveTripCounters)
+
+
 class DashboardStateResponse(BaseModel):
     connection_state: ConnectionState
     status_message: str

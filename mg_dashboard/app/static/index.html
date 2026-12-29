@@ -56,6 +56,50 @@
     </div>
   </div>
 
+  <!-- Trip Detail Analytics Sheet -->
+  <div id="trip-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="trip-modal-title">
+    <div class="modal-card modal-wide">
+      <div class="trip-modal-head">
+        <div>
+          <h2 id="trip-modal-title">Drive Analytics</h2>
+          <p id="trip-modal-time" class="muted small">—</p>
+        </div>
+        <button id="trip-modal-close" type="button" class="icon-btn" aria-label="Close trip details">
+          <svg viewBox="0 0 24 24" class="svg-icon sm"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+
+      <div class="trip-hero-stats">
+        <div class="trip-eco-badge" id="trip-modal-eco-wrap">
+          <span class="eco-label">Eco Score</span>
+          <strong id="trip-modal-eco">--</strong>
+        </div>
+        <div class="trip-hero-meta">
+          <div><span>Distance</span><strong id="trip-modal-dist">-- km</strong></div>
+          <div><span>Duration</span><strong id="trip-modal-dur">-- min</strong></div>
+          <div><span>Efficiency</span><strong id="trip-modal-eff">-- Wh/km</strong></div>
+        </div>
+      </div>
+
+      <div class="spec-list trip-detail-list">
+        <div class="spec-row"><span>Odometer</span><strong id="trip-modal-odo">--</strong></div>
+        <div class="spec-row"><span>Battery (Start → End)</span><strong id="trip-modal-soc">--</strong></div>
+        <div class="spec-row"><span>Energy Used</span><strong id="trip-modal-kwh">-- kWh</strong></div>
+        <div class="spec-row"><span>Economy</span><strong id="trip-modal-kmkwh">-- km/kWh</strong></div>
+        <div class="spec-row"><span>Avg / Max Speed</span><strong id="trip-modal-speed">-- km/h</strong></div>
+        <div class="spec-row"><span>Est. Drive Cost</span><strong id="trip-modal-cost">--</strong></div>
+        <div class="spec-row"><span>Petrol Savings</span><strong id="trip-modal-saved" class="accent-green">--</strong></div>
+        <div class="spec-row"><span>Cabin / Outside Temp</span><strong id="trip-modal-temp">--</strong></div>
+        <div class="spec-row"><span>Climate AC</span><strong id="trip-modal-ac">--</strong></div>
+      </div>
+
+      <div class="modal-actions trip-modal-actions">
+        <a id="trip-route-link" class="btn-solid disabled" target="_blank" rel="noopener noreferrer">View Route Map</a>
+        <button id="trip-delete-btn" type="button" class="btn-soft btn-danger">Delete</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
@@ -105,6 +149,10 @@
         <svg viewBox="0 0 24 24" class="svg-icon sm"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
         <span>Charge</span>
       </button>
+      <button type="button" class="nav-tab" data-tab="trips">
+        <svg viewBox="0 0 24 24" class="svg-icon sm"><path d="M4 17l5-5 4 3 7-8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="4" cy="17" r="1.5" fill="currentColor"/><circle cx="20" cy="7" r="1.5" fill="currentColor"/></svg>
+        <span>Trips</span>
+      </button>
       <button type="button" class="nav-tab" data-tab="vehicle">
         <svg viewBox="0 0 24 24" class="svg-icon sm"><path d="M5 11l2-5h10l2 5M3 14h18v4a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="7.5" cy="14" r="1" fill="currentColor"/><circle cx="16.5" cy="14" r="1" fill="currentColor"/></svg>
         <span>Vehicle</span>
@@ -112,10 +160,6 @@
       <button type="button" class="nav-tab" data-tab="map">
         <svg viewBox="0 0 24 24" class="svg-icon sm"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12" cy="10" r="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>
         <span>Location</span>
-      </button>
-      <button type="button" class="nav-tab" data-tab="insights">
-        <svg viewBox="0 0 24 24" class="svg-icon sm"><path d="M4 19V5M4 19h16M8 15l3-4 4 2 4-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>Insights</span>
       </button>
     </nav>
 
@@ -276,14 +320,14 @@
           <div class="bento-foot" id="home-doors-sub">All doors closed</div>
         </article>
 
-        <article class="bento-card clickable" data-jump-tab="insights">
+        <article class="bento-card clickable" data-jump-tab="trips">
           <div class="bento-top">
             <span class="bento-icon amber">
-              <svg viewBox="0 0 24 24" class="svg-icon sm"><rect x="3" y="7" width="16" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M21 10v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              <svg viewBox="0 0 24 24" class="svg-icon sm"><path d="M4 17l5-5 4 3 7-8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </span>
             <span id="home-aux-chip" class="tag">12V</span>
           </div>
-          <div class="bento-label">Aux Battery &amp; Odo</div>
+          <div class="bento-label">Trips &amp; Odo</div>
           <div class="bento-value" id="home-aux-val">-- <small>V</small></div>
           <div class="bento-foot" id="home-odo-sub">Odometer -- km</div>
         </article>
@@ -521,11 +565,108 @@
     </section>
 
     <!-- =====================================================================
-         TAB 5: INSIGHTS & ACTIVITY
+         TAB 5: TRIPS, DRIVE ANALYTICS & INSIGHTS
          ===================================================================== -->
-    <section id="tab-insights" class="tab-panel">
-      <div class="insights-head">
-        <h2>Energy Insights</h2>
+    <section id="tab-trips" class="tab-panel">
+      <div class="insights-head wrap-head">
+        <div>
+          <h2>Trips &amp; Drive Analytics</h2>
+          <p id="trips-subtitle" class="card-sub">Auto-detected from live odometer, SoC &amp; journey telemetry</p>
+        </div>
+        <div class="trips-toolbar">
+          <div class="range-seg" role="tablist" aria-label="Trips timeframe">
+            <button type="button" class="trips-range-btn" data-days="7">7D</button>
+            <button type="button" class="trips-range-btn active" data-days="30">30D</button>
+            <button type="button" class="trips-range-btn" data-days="365">All</button>
+          </div>
+          <a id="trips-export-btn" class="btn-soft btn-xs" href="/api/trips/export.csv?days=365" download>Export CSV</a>
+        </div>
+      </div>
+
+      <!-- Active Live Drive Banner -->
+      <div id="active-trip-banner" class="active-trip-card hidden">
+        <div class="active-trip-dot"></div>
+        <div>
+          <strong>Drive in Progress</strong>
+          <p id="active-trip-meta" class="card-sub">Tracking distance, energy &amp; speed…</p>
+        </div>
+        <strong id="active-trip-dist" class="accent-val">0.0 km</strong>
+      </div>
+
+      <!-- Trip Summary Analytics Strip -->
+      <div class="trip-summary-grid">
+        <article class="bento-card">
+          <div class="bento-label">Total Distance</div>
+          <div class="bento-value" id="sum-trips-dist">-- <small>km</small></div>
+          <div class="bento-foot" id="sum-trips-count">0 drives</div>
+        </article>
+        <article class="bento-card">
+          <div class="bento-label">Avg Efficiency</div>
+          <div class="bento-value" id="sum-trips-eff">-- <small>Wh/km</small></div>
+          <div class="bento-foot" id="sum-trips-kmkwh">-- km/kWh</div>
+        </article>
+        <article class="bento-card">
+          <div class="bento-label">Eco-Drive Score</div>
+          <div class="bento-value" id="sum-trips-eco">-- <small>/ 100</small></div>
+          <div class="bento-foot" id="sum-trips-energy">-- kWh used</div>
+        </article>
+        <article class="bento-card">
+          <div class="bento-label">Est. Petrol Saved</div>
+          <div class="bento-value accent-green" id="sum-trips-saved">₹--</div>
+          <div class="bento-foot" id="sum-trips-cost">EV cost ₹--</div>
+        </article>
+      </div>
+
+      <!-- Live MG Vehicle Trip Counters -->
+      <article class="surface-card compact-card">
+        <div class="card-head">
+          <div>
+            <h2>Live Car Counters</h2>
+            <p class="card-sub">Reported directly by your MG ZS EV</p>
+          </div>
+          <span class="tag cyan">Since Charge</span>
+        </div>
+        <div class="counter-grid">
+          <div class="stat-pill"><span>Distance Since Charge</span><strong id="lc-slc-dist">-- <small>km</small></strong></div>
+          <div class="stat-pill"><span>Energy Since Charge</span><strong id="lc-slc-kwh">-- <small>kWh</small></strong></div>
+          <div class="stat-pill"><span>Cycle Efficiency</span><strong id="lc-slc-eff">-- <small>Wh/km</small></strong></div>
+          <div class="stat-pill"><span>Today's Distance</span><strong id="lc-day-dist">-- <small>km</small></strong></div>
+        </div>
+      </article>
+
+      <!-- Efficiency Bar Chart Across Recent Trips -->
+      <article class="surface-card">
+        <div class="card-head">
+          <div>
+            <h2>Drive Efficiency Trend</h2>
+            <p class="card-sub">Wh/km per trip (lower is better • target &lt; 150)</p>
+          </div>
+          <span id="eff-trend-chip" class="tag">Per Drive</span>
+        </div>
+        <div id="chart-trip-eff" class="chart-host tall"></div>
+      </article>
+
+      <!-- Recent Drives List -->
+      <article class="surface-card">
+        <div class="card-head">
+          <div>
+            <h2>Recent Drives</h2>
+            <p class="card-sub">Tap any trip for full drive analytics &amp; route map</p>
+          </div>
+          <span id="trips-list-count" class="tag">0</span>
+        </div>
+        <div id="trips-list" class="trips-list">
+          <div class="empty-trips">
+            <strong>No completed trips recorded yet</strong>
+            <p>MG India's cloud API does not provide past trip history, so this dashboard automatically detects and saves every new drive as you go (checking odometer, SoC &amp; journey ID).</p>
+          </div>
+        </div>
+        <p id="trips-persist-note" class="subtle-footnote left-note hidden">Note: On Render Free, SQLite resets when the container restarts/redeploys. Attach a persistent disk (or export CSV) to keep long-term trip history.</p>
+      </article>
+
+      <!-- Energy History Charts (previously in Insights) -->
+      <div class="insights-head" style="margin-top: 4px;">
+        <h2>Energy Telemetry Trends</h2>
         <div class="range-seg" role="tablist" aria-label="History window">
           <button type="button" class="range-btn" data-hours="6">6H</button>
           <button type="button" class="range-btn active" data-hours="24">24H</button>
@@ -574,6 +715,10 @@
       <svg viewBox="0 0 24 24" class="svg-icon sm"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
       <span>Charge</span>
     </button>
+    <button type="button" class="dock-nav-item" data-tab="trips">
+      <svg viewBox="0 0 24 24" class="svg-icon sm"><path d="M4 17l5-5 4 3 7-8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="4" cy="17" r="1.5" fill="currentColor"/><circle cx="20" cy="7" r="1.5" fill="currentColor"/></svg>
+      <span>Trips</span>
+    </button>
     <button type="button" class="dock-nav-item" data-tab="vehicle">
       <svg viewBox="0 0 24 24" class="svg-icon sm"><path d="M5 11l2-5h10l2 5M3 14h18v4a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
       <span>Vehicle</span>
@@ -581,10 +726,6 @@
     <button type="button" class="dock-nav-item" data-tab="map">
       <svg viewBox="0 0 24 24" class="svg-icon sm"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12" cy="10" r="2.3" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>
       <span>Map</span>
-    </button>
-    <button type="button" class="dock-nav-item" data-tab="insights">
-      <svg viewBox="0 0 24 24" class="svg-icon sm"><path d="M4 19V5M4 19h16M8 15l3-4 4 2 4-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>Insights</span>
     </button>
   </nav>
 

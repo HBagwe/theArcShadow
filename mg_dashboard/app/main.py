@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import logging
 import secrets
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +19,7 @@ from pydantic import BaseModel
 from .config import Settings, load_settings
 from .db import TelemetryDB
 from .manager import DashboardManager
-from .models import ControlResult, DashboardStateResponse, EventEntry, HistoryPoint
+from .models import ControlResult, DashboardStateResponse, EventEntry, HistoryPoint, TripRecord, TripsResponse
 from .provider import TelemetryProvider
 
 logging.basicConfig(
@@ -137,6 +140,77 @@ def create_app(
     @app.get("/api/events", response_model=list[EventEntry], dependencies=[Depends(require_auth)])
     async def get_events(limit: int = Query(default=25, ge=1, le=200)) -> list[EventEntry]:
         return db.get_events(limit=limit)
+
+    @app.get("/api/trips", response_model=TripsResponse, dependencies=[Depends(require_auth)])
+    async def get_trips(
+        days: int = Query(default=30, ge=1, le=3650),
+        limit: int = Query(default=50, ge=1, le=500),
+    ) -> TripsResponse:
+        return manager.get_trips_response(days=days, limit=limit)
+
+    @app.get("/api/trips/export.csv", dependencies=[Depends(require_auth)])
+    async def export_trips_csv(days: int = Query(default=365, ge=1, le=3650)) -> Response:
+        data = manager.get_trips_response(days=days, limit=500)
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow([
+            "id", "title", "start_time", "end_time", "duration_min",
+            "distance_km", "start_odometer_km", "end_odometer_km",
+            "start_soc", "end_soc", "soc_used_pct", "energy_used_kwh",
+            "wh_per_km", "km_per_kwh", "avg_speed_kmh", "max_speed_kmh",
+            "eco_score", "cost_inr", "petrol_saved_inr", "climate_used",
+            "start_lat", "start_lon", "end_lat", "end_lon",
+        ])
+        for t in data.trips:
+            writer.writerow([
+                t.id,
+                t.title or "",
+                datetime.fromtimestamp(t.start_time).isoformat(timespec="seconds"),
+                datetime.fromtimestamp(t.end_time).isoformat(timespec="seconds") if t.end_time else "",
+                t.duration_min if t.duration_min is not None else "",
+                t.distance_km,
+                t.start_odometer_km if t.start_odometer_km is not None else "",
+                t.end_odometer_km if t.end_odometer_km is not None else "",
+                t.start_soc if t.start_soc is not None else "",
+                t.end_soc if t.end_soc is not None else "",
+                t.soc_used_pct if t.soc_used_pct is not None else "",
+                t.energy_used_kwh if t.energy_used_kwh is not None else "",
+                t.wh_per_km if t.wh_per_km is not None else "",
+                t.km_per_kwh if t.km_per_kwh is not None else "",
+                t.avg_speed_kmh if t.avg_speed_kmh is not None else "",
+                t.max_speed_kmh if t.max_speed_kmh is not None else "",
+                t.eco_score if t.eco_score is not None else "",
+                t.cost_inr if t.cost_inr is not None else "",
+                t.petrol_saved_inr if t.petrol_saved_inr is not None else "",
+                "yes" if t.climate_used else "no",
+                t.start_lat if t.start_lat is not None else "",
+                t.start_lon if t.start_lon is not None else "",
+                t.end_lat if t.end_lat is not None else "",
+                t.end_lon if t.end_lon is not None else "",
+            ])
+        return Response(
+            content=buf.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="mg_zs_ev_trips.csv"'},
+        )
+
+    @app.get("/api/trips/{trip_id}", response_model=TripRecord, dependencies=[Depends(require_auth)])
+    async def get_trip_detail(trip_id: int) -> TripRecord:
+        trip = db.get_trip_by_id(
+            trip_id,
+            tariff_inr_per_kwh=cfg.ev_tariff_inr_per_kwh,
+            petrol_price_inr_per_l=cfg.petrol_price_inr_per_l,
+            petrol_kmpl_baseline=cfg.petrol_kmpl_baseline,
+        )
+        if trip is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Trip not found.")
+        return trip
+
+    @app.delete("/api/trips/{trip_id}", dependencies=[Depends(require_auth)])
+    async def delete_trip(trip_id: int) -> dict[str, bool]:
+        if not db.delete_trip(trip_id):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Trip not found.")
+        return {"ok": True}
 
     @app.get("/api/stream", dependencies=[Depends(require_auth)])
     async def stream_events() -> StreamingResponse:

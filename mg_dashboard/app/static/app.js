@@ -9,6 +9,10 @@
   let currentState = null;
   let cachedHistoryPoints = [];
   let historyHours = 24;
+  let tripsDays = 30;
+  let cachedTrips = [];
+  let selectedTripId = null;
+  let lastTripsFetch = 0;
   let mapLoaded = false;
   let pendingAction = null;
   let cooldownTimer = null;
@@ -56,9 +60,10 @@
     document.querySelectorAll(".nav-tab, .dock-nav-item").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tab === tabName);
     });
-    if (tabName === "insights" || tabName === "charge") {
+    if (tabName === "trips" || tabName === "charge") {
       if (cachedHistoryPoints.length) renderCharts();
       else loadHistory();
+      if (tabName === "trips") loadTrips();
     }
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -506,6 +511,7 @@
         </li>`).join("");
 
     if (Date.now() - lastHistoryFetch > 20000) loadHistory();
+    if (Date.now() - lastTripsFetch > 30000) loadTrips();
   }
 
   function loadMapFrame(lat, lon) {
@@ -625,6 +631,180 @@
     };
   }
 
+  /* ---------------- Trips & Drive Analytics ---------------- */
+  function fmtDateShort(ep) {
+    if (!ep) return "--";
+    const d = new Date(ep * 1000);
+    return d.toLocaleDateString([], { day: "numeric", month: "short" }) + " • " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function fmtInr(v) {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return "₹--";
+    return `₹${Math.round(Number(v)).toLocaleString("en-IN")}`;
+  }
+
+  function ecoTone(score) {
+    if (score === null || score === undefined) return "mid";
+    if (score >= 78) return "";
+    if (score >= 60) return "mid";
+    return "warn";
+  }
+
+  function drawTripEffChart(trips) {
+    const host = $("chart-trip-eff");
+    if (!host) return;
+    const valid = [...trips].reverse().filter((t) => t.wh_per_km !== null && t.wh_per_km !== undefined);
+    if (valid.length === 0) {
+      host.innerHTML = `<div class="chart-empty">Drive efficiency bars will appear once trips are logged.</div>`;
+      return;
+    }
+    const W = 520, H = 175, px = 22, pt = 18, pb = 28;
+    const maxVal = Math.max(200, ...valid.map((t) => Number(t.wh_per_km))) * 1.1;
+    const barSlot = (W - px * 2) / Math.max(valid.length, 1);
+    const barW = Math.min(44, Math.max(12, barSlot * 0.62));
+    const base = H - pb;
+    const css = getComputedStyle(document.documentElement);
+    const grid = css.getPropertyValue("--chart-grid").trim() || "rgba(255,255,255,0.08)";
+    const lbl = css.getPropertyValue("--chart-label").trim() || "#7c8aa3";
+    const refY = pt + (1 - 150 / maxVal) * (base - pt);
+
+    const bars = valid.map((t, i) => {
+      const val = Number(t.wh_per_km);
+      const h = Math.max(4, (val / maxVal) * (base - pt));
+      const x = px + i * barSlot + (barSlot - barW) / 2;
+      const y = base - h;
+      const fill = val <= 145 ? "#34d399" : val <= 165 ? "#38bdf8" : "#fbbf24";
+      const d = new Date(t.start_time * 1000).toLocaleDateString([], { day: "numeric", month: "short" });
+      return `
+        <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="6" fill="${fill}" opacity="0.9"/>
+        <text x="${(x + barW / 2).toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle" fill="${lbl}" font-size="9.5">${Math.round(val)}</text>
+        <text x="${(x + barW / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${lbl}" font-size="9">${d}</text>
+      `;
+    }).join("");
+
+    host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
+      <line x1="${px}" y1="${base}" x2="${W - px}" y2="${base}" stroke="${grid}"/>
+      <line x1="${px}" y1="${refY.toFixed(1)}" x2="${W - px}" y2="${refY.toFixed(1)}" stroke="#34d399" stroke-dasharray="4 4" opacity="0.55"/>
+      <text x="${W - px}" y="${(refY - 4).toFixed(1)}" text-anchor="end" fill="#34d399" font-size="9">Target 150 Wh/km</text>
+      ${bars}
+    </svg>`;
+  }
+
+  function renderTrips(data) {
+    cachedTrips = data.trips || [];
+    const s = data.summary || {};
+    const lc = data.live_counters || {};
+
+    $("sum-trips-dist").innerHTML = `${fmt(s.total_distance_km, 1)} <small>km</small>`;
+    $("sum-trips-count").textContent = `${s.trip_count || 0} drive${s.trip_count === 1 ? "" : "s"} • ${Math.round(s.total_duration_min || 0)} min`;
+    $("sum-trips-eff").innerHTML = s.avg_wh_per_km !== null ? `${fmt(s.avg_wh_per_km, 0)} <small>Wh/km</small>` : `-- <small>Wh/km</small>`;
+    $("sum-trips-kmkwh").textContent = s.avg_km_per_kwh !== null ? `${fmt(s.avg_km_per_kwh, 2)} km/kWh` : "-- km/kWh";
+    $("sum-trips-eco").innerHTML = s.avg_eco_score !== null ? `${s.avg_eco_score} <small>/ 100</small>` : `-- <small>/ 100</small>`;
+    $("sum-trips-energy").textContent = `${fmt(s.total_energy_kwh, 1)} kWh used`;
+    $("sum-trips-saved").textContent = fmtInr(s.total_petrol_saved_inr);
+    $("sum-trips-cost").textContent = `EV cost ${fmtInr(s.total_cost_inr)} @ ₹${fmt(data.tariff_inr_per_kwh, 1)}/kWh`;
+
+    $("lc-slc-dist").innerHTML = lc.distance_since_last_charge_km !== null ? `${fmt(lc.distance_since_last_charge_km, 1)} <small>km</small>` : `-- <small>km</small>`;
+    $("lc-slc-kwh").innerHTML = lc.power_usage_since_last_charge_kwh !== null ? `${fmt(lc.power_usage_since_last_charge_kwh, 1)} <small>kWh</small>` : `-- <small>kWh</small>`;
+    $("lc-slc-eff").innerHTML = lc.since_last_charge_wh_per_km !== null ? `${fmt(lc.since_last_charge_wh_per_km, 0)} <small>Wh/km</small>` : `-- <small>Wh/km</small>`;
+    $("lc-day-dist").innerHTML = lc.mileage_of_day_km !== null ? `${fmt(lc.mileage_of_day_km, 1)} <small>km</small>` : `-- <small>km</small>`;
+
+    // Active trip banner
+    const activeBanner = $("active-trip-banner");
+    if (data.active_trip) {
+      activeBanner.classList.remove("hidden");
+      $("active-trip-dist").textContent = `${fmt(data.active_trip.distance_km, 1)} km`;
+      $("active-trip-meta").textContent = `Started ${fmtDateShort(data.active_trip.start_time)} • SoC ${fmt(data.active_trip.start_soc, 0)}% → ${fmt(data.active_trip.end_soc, 0)}%`;
+    } else {
+      activeBanner.classList.add("hidden");
+    }
+
+    $("trips-list-count").textContent = String(cachedTrips.length);
+    $("trips-persist-note").classList.toggle("hidden", Boolean(data.is_demo));
+    drawTripEffChart(cachedTrips);
+
+    const host = $("trips-list");
+    if (cachedTrips.length === 0) {
+      host.innerHTML = `<div class="empty-trips">
+        <strong>No completed trips recorded yet</strong>
+        <p>MG India's cloud API does not expose historical trip logs, so this dashboard automatically records &amp; analyzes every new drive as you go (tracking odometer, SoC, speed &amp; GPS).</p>
+      </div>`;
+      return;
+    }
+
+    host.innerHTML = cachedTrips.map((t) => {
+      const title = t.title || `Drive • ${fmt(t.distance_km, 1)} km`;
+      const tone = ecoTone(t.eco_score);
+      const ecoTxt = t.eco_score !== null ? t.eco_score : "—";
+      const socStr = t.soc_used_pct !== null ? `-${fmt(t.soc_used_pct, 1)}% SoC` : "SoC —";
+      const effStr = t.wh_per_km !== null ? `${fmt(t.wh_per_km, 0)} Wh/km` : "—";
+      return `<button type="button" class="trip-row-card" data-trip-id="${t.id}">
+        <div class="eco-ring-chip ${tone}"><strong>${ecoTxt}</strong><span>Eco</span></div>
+        <div class="trip-main">
+          <div class="trip-title">${escapeHtml(title)}</div>
+          <div class="trip-sub">${fmtDateShort(t.start_time)}${t.duration_min ? ` • ${Math.round(t.duration_min)} min` : ""}</div>
+          <div class="trip-chips">
+            <span class="t-chip">${socStr}</span>
+            <span class="t-chip good">${effStr}</span>
+            ${t.cost_inr !== null ? `<span class="t-chip">${fmtInr(t.cost_inr)}</span>` : ""}
+            ${t.climate_used ? `<span class="t-chip">AC</span>` : ""}
+          </div>
+        </div>
+        <div class="trip-right">
+          <strong>${fmt(t.distance_km, 1)} km</strong>
+          <span>${t.avg_speed_kmh ? `${fmt(t.avg_speed_kmh, 0)} km/h avg` : "View stats"}</span>
+        </div>
+      </button>`;
+    }).join("");
+
+    host.querySelectorAll(".trip-row-card").forEach((btn) => {
+      btn.addEventListener("click", () => openTripModal(Number(btn.dataset.tripId)));
+    });
+  }
+
+  function openTripModal(tripId) {
+    const t = cachedTrips.find((x) => x.id === tripId);
+    if (!t) return;
+    selectedTripId = tripId;
+    $("trip-modal-title").textContent = t.title || `Drive #${t.id}`;
+    $("trip-modal-time").textContent = `${fmtDateShort(t.start_time)}${t.end_time ? ` → ${fmtTime(t.end_time)}` : ""}`;
+    $("trip-modal-eco").textContent = t.eco_score !== null ? String(t.eco_score) : "—";
+    $("trip-modal-dist").textContent = `${fmt(t.distance_km, 1)} km`;
+    $("trip-modal-dur").textContent = t.duration_min !== null ? `${Math.round(t.duration_min)} min` : "—";
+    $("trip-modal-eff").textContent = t.wh_per_km !== null ? `${fmt(t.wh_per_km, 0)} Wh/km` : "—";
+    $("trip-modal-odo").textContent = t.start_odometer_km !== null && t.end_odometer_km !== null
+      ? `${fmt(t.start_odometer_km, 1)} → ${fmt(t.end_odometer_km, 1)} km` : "—";
+    $("trip-modal-soc").textContent = t.start_soc !== null && t.end_soc !== null
+      ? `${fmt(t.start_soc, 1)}% → ${fmt(t.end_soc, 1)}%` : "—";
+    $("trip-modal-kwh").textContent = t.energy_used_kwh !== null ? `${fmt(t.energy_used_kwh, 2)} kWh` : "—";
+    $("trip-modal-kmkwh").textContent = t.km_per_kwh !== null ? `${fmt(t.km_per_kwh, 2)} km/kWh` : "—";
+    $("trip-modal-speed").textContent = `${t.avg_speed_kmh ? fmt(t.avg_speed_kmh, 0) : "--"} / ${t.max_speed_kmh ? fmt(t.max_speed_kmh, 0) : "--"} km/h`;
+    $("trip-modal-cost").textContent = t.cost_inr !== null ? fmtInr(t.cost_inr) : "—";
+    $("trip-modal-saved").textContent = t.petrol_saved_inr !== null ? `${fmtInr(t.petrol_saved_inr)} saved` : "—";
+    $("trip-modal-temp").textContent = `${t.avg_interior_temp !== null ? fmt(t.avg_interior_temp, 1) : "--"} / ${t.avg_exterior_temp !== null ? fmt(t.avg_exterior_temp, 1) : "--"} °C`;
+    $("trip-modal-ac").textContent = t.climate_used ? "Used" : "Off";
+
+    const link = $("trip-route-link");
+    if (t.start_lat !== null && t.start_lon !== null && t.end_lat !== null && t.end_lon !== null) {
+      link.href = `https://www.google.com/maps/dir/?api=1&origin=${t.start_lat},${t.start_lon}&destination=${t.end_lat},${t.end_lon}`;
+      link.classList.remove("disabled");
+    } else {
+      link.classList.add("disabled");
+    }
+    $("trip-overlay").classList.remove("hidden");
+  }
+
+  async function loadTrips() {
+    lastTripsFetch = Date.now();
+    try {
+      const res = await apiFetch(`/api/trips?days=${tripsDays}`);
+      if (!res.ok) return;
+      renderTrips(await res.json());
+    } catch (err) {
+      if (err.message !== "Unauthorized") console.warn("Trips load failed:", err);
+    }
+  }
+
   async function bootstrap() {
     try {
       const auth = await (await fetch("/api/auth/status", { credentials: "same-origin" })).json();
@@ -632,7 +812,7 @@
       hideAuthOverlay();
       const res = await apiFetch("/api/state");
       if (res.ok) renderState(await res.json());
-      await loadHistory();
+      await Promise.all([loadHistory(), loadTrips()]);
       connectStream();
     } catch (err) {
       showToast("Unable to connect to dashboard.", true);
@@ -732,6 +912,34 @@
       loadMapFrame(gps.latitude, gps.longitude);
     } else {
       showToast("GPS coordinates unavailable yet.", true);
+    }
+  });
+
+  document.querySelectorAll(".trips-range-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      tripsDays = Number(btn.dataset.days);
+      document.querySelectorAll(".trips-range-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      $("trips-export-btn").href = `/api/trips/export.csv?days=${tripsDays}`;
+      loadTrips();
+    });
+  });
+
+  $("trip-modal-close").addEventListener("click", () => $("trip-overlay").classList.add("hidden"));
+  $("trip-overlay").addEventListener("click", (e) => {
+    if (e.target.id === "trip-overlay") $("trip-overlay").classList.add("hidden");
+  });
+  $("trip-delete-btn").addEventListener("click", async () => {
+    if (selectedTripId === null) return;
+    try {
+      const res = await apiFetch(`/api/trips/${selectedTripId}`, { method: "DELETE" });
+      if (res.ok) {
+        $("trip-overlay").classList.add("hidden");
+        selectedTripId = null;
+        showToast("Trip deleted");
+        await loadTrips();
+      }
+    } catch (err) {
+      if (err.message !== "Unauthorized") showToast("Failed to delete trip.", true);
     }
   });
 
