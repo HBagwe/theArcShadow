@@ -10,9 +10,14 @@
   let cachedHistoryPoints = [];
   let historyHours = 24;
   let tripsDays = 30;
+  let chargesDays = 30;
   let cachedTrips = [];
+  let cachedCharges = null;
+  let rcMode = "auto";
+  let rcRoundTrip = false;
   let selectedTripId = null;
   let lastTripsFetch = 0;
+  let lastChargesFetch = 0;
   let mapLoaded = false;
   let pendingAction = null;
   let cooldownTimer = null;
@@ -227,6 +232,7 @@
       if (cachedHistoryPoints.length) renderCharts();
       else loadHistory();
       if (tabName === "trips") loadTrips();
+      if (tabName === "charge") { loadCharges(); updateRangeConfidence(); }
     }
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -693,6 +699,8 @@
 
     if (Date.now() - lastHistoryFetch > 20000) loadHistory();
     if (Date.now() - lastTripsFetch > 30000) loadTrips();
+    if (Date.now() - lastChargesFetch > 30000) loadCharges();
+    updateRangeConfidence();
   }
 
   function loadMapFrame(lat, lon) {
@@ -986,6 +994,141 @@
     }
   }
 
+  /* ---------------- #3: Range Confidence & Trip Checker ---------------- */
+  function getEffectiveWhPerKm() {
+    if (rcMode !== "auto") return Number(rcMode);
+    if (cachedCharges && cachedCharges.actual_wh_per_km) return Number(cachedCharges.actual_wh_per_km);
+    return 145;
+  }
+
+  function updateRangeConfidence() {
+    const t = currentState ? currentState.telemetry : null;
+    const c = t ? t.charge : null;
+    const capKwh = c && c.total_battery_capacity_kwh ? Number(c.total_battery_capacity_kwh) : 50.3;
+    const soc = t && t.soc !== null && t.soc !== undefined ? Number(t.soc) : null;
+    const usableKwh = c && c.battery_energy_kwh !== null && c.battery_energy_kwh !== undefined
+      ? Number(c.battery_energy_kwh)
+      : (soc !== null ? (soc / 100) * capKwh : null);
+    const whPerKm = getEffectiveWhPerKm();
+    const tariff = cachedCharges ? Number(cachedCharges.tariff_inr_per_kwh || 8) : 8;
+
+    $("rc-mg-range").innerHTML = t && t.range_km !== null ? `${fmt(t.range_km, 0)} <small>km</small>` : `-- <small>km</small>`;
+    const realRange = usableKwh !== null && whPerKm > 0 ? (usableKwh * 1000) / whPerKm : null;
+    $("rc-real-range").innerHTML = realRange !== null ? `${fmt(realRange, 0)} <small>km</small>` : `-- <small>km</small>`;
+    $("rc-basis-wh").innerHTML = `${fmt(whPerKm, 0)} <small>Wh/km</small>`;
+
+    const rawDist = Math.max(0, Number($("rc-trip-km").value || 0));
+    const totalDist = rcRoundTrip ? rawDist * 2 : rawDist;
+    const needKwh = (totalDist * whPerKm) / 1000;
+    const costInr = needKwh * tariff;
+    const box = $("rc-result-box");
+    $("rc-result-kwh").textContent = `${fmt(needKwh, 1)} kWh`;
+    $("rc-result-cost").textContent = fmtInr(costInr);
+
+    if (soc === null || usableKwh === null || totalDist <= 0) {
+      box.className = "rc-result";
+      $("rc-result-title").textContent = "Enter a distance to check feasibility";
+      $("rc-result-sub").textContent = "Uses your live battery energy & selected efficiency";
+      return;
+    }
+
+    const remainingKwh = usableKwh - needKwh;
+    const arrivalSoc = (remainingKwh / capKwh) * 100;
+    const label = rcRoundTrip ? `${rawDist} km round trip (${totalDist} km)` : `${totalDist} km one way`;
+
+    if (arrivalSoc >= 20) {
+      box.className = "rc-result";
+      $("rc-result-title").textContent = `Comfortably reachable • Arrive ~${fmt(arrivalSoc, 0)}%`;
+      $("rc-result-sub").textContent = `${label} • ${fmt(remainingKwh, 1)} kWh reserve`;
+    } else if (arrivalSoc >= 5) {
+      box.className = "rc-result warn";
+      $("rc-result-title").textContent = `Tight margin • Arrive ~${fmt(arrivalSoc, 0)}%`;
+      $("rc-result-sub").textContent = `${label} • consider a short top-up`;
+    } else {
+      const shortKm = Math.max(1, ((needKwh - usableKwh) * 1000) / whPerKm);
+      box.className = "rc-result low";
+      $("rc-result-title").textContent = `Charge needed • Short by ~${fmt(shortKm, 0)} km`;
+      $("rc-result-sub").textContent = `${label} • top up at least ${fmt(needKwh - usableKwh + 4, 1)} kWh`;
+    }
+  }
+
+  /* ---------------- #2: Charge Sessions & Cost Log ---------------- */
+  function renderCharges(data) {
+    cachedCharges = data;
+    const s = data.summary || {};
+    const sessions = data.sessions || [];
+
+    $("sum-chg-kwh").innerHTML = `${fmt(s.total_energy_kwh, 1)} <small>kWh</small>`;
+    $("sum-chg-count").textContent = `${s.session_count || 0} session${s.session_count === 1 ? "" : "s"}`;
+    $("sum-chg-cost").textContent = fmtInr(s.total_cost_inr);
+    $("sum-chg-tariff").textContent = `@ ₹${fmt(data.tariff_inr_per_kwh, 1)} / kWh`;
+    $("sum-chg-pwr").innerHTML = s.avg_power_kw !== null ? `${fmt(s.avg_power_kw, 1)} <small>kW</small>` : `-- <small>kW</small>`;
+    $("sum-chg-dur").textContent = `${Math.round(s.total_duration_min || 0)} min total`;
+    $("sum-chg-saved").textContent = fmtInr(s.month_net_savings_inr);
+    $("sum-chg-petrol").textContent = `vs ${fmtInr(s.month_petrol_equiv_inr)} petrol`;
+
+    const act = $("active-charge-banner");
+    if (data.active_session) {
+      act.classList.remove("hidden");
+      $("active-charge-kwh").textContent = `+${fmt(data.active_session.energy_added_kwh, 1)} kWh`;
+      $("active-charge-meta").textContent = `Started ${fmtDateShort(data.active_session.start_time)} • ${fmt(data.active_session.start_soc, 0)}% → ${fmt(data.active_session.end_soc, 0)}%`;
+    } else {
+      act.classList.add("hidden");
+    }
+
+    $("charges-list-count").textContent = String(sessions.length);
+    const host = $("charges-list");
+    if (sessions.length === 0) {
+      host.innerHTML = `<div class="empty-trips">
+        <strong>No charging sessions recorded yet</strong>
+        <p>Every time your MG ZS EV starts and finishes charging, this log will automatically capture kWh added, avg/peak kW, duration, charger name, and estimated ₹ cost.</p>
+      </div>`;
+    } else {
+      host.innerHTML = sessions.map((c) => {
+        const isDc = c.charging_type === 2 || (c.peak_power_kw && c.peak_power_kw >= 15);
+        return `<div class="charge-row-card">
+          <div class="chg-type-badge ${isDc ? "dc" : ""}">
+            <span>${isDc ? "DC" : "AC"}</span>
+            <small>${c.peak_power_kw ? `${fmt(c.peak_power_kw, 0)}kW` : "CHG"}</small>
+          </div>
+          <div class="trip-main">
+            <div class="trip-title">${escapeHtml(c.charger_name || (isDc ? "DC Fast Charger" : "AC Charger"))}</div>
+            <div class="trip-sub">${fmtDateShort(c.start_time)}${c.duration_min ? ` • ${Math.round(c.duration_min)} min` : ""}</div>
+            <div class="trip-chips">
+              <span class="t-chip good">${fmt(c.start_soc, 0)}% → ${fmt(c.end_soc, 0)}%</span>
+              <span class="t-chip">+${fmt(c.energy_added_kwh, 1)} kWh</span>
+              ${c.avg_power_kw ? `<span class="t-chip">${fmt(c.avg_power_kw, 1)} kW avg</span>` : ""}
+            </div>
+          </div>
+          <div class="trip-right">
+            <strong>${fmtInr(c.cost_inr)}</strong>
+            <button type="button" class="chg-del-btn" data-charge-id="${c.id}">Delete</button>
+          </div>
+        </div>`;
+      }).join("");
+
+      host.querySelectorAll(".chg-del-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const res = await apiFetch(`/api/charges/${btn.dataset.chargeId}`, { method: "DELETE" });
+          if (res.ok) { showToast("Charge session deleted"); await loadCharges(); }
+        });
+      });
+    }
+
+    updateRangeConfidence();
+  }
+
+  async function loadCharges() {
+    lastChargesFetch = Date.now();
+    try {
+      const res = await apiFetch(`/api/charges?days=${chargesDays}`);
+      if (!res.ok) return;
+      renderCharges(await res.json());
+    } catch (err) {
+      if (err.message !== "Unauthorized") console.warn("Charges load failed:", err);
+    }
+  }
+
   async function bootstrap() {
     try {
       const auth = await (await fetch("/api/auth/status", { credentials: "same-origin" })).json();
@@ -993,7 +1136,7 @@
       hideAuthOverlay();
       const res = await apiFetch("/api/state");
       if (res.ok) renderState(await res.json());
-      await Promise.all([loadHistory(), loadTrips()]);
+      await Promise.all([loadHistory(), loadTrips(), loadCharges()]);
       connectStream();
     } catch (err) {
       showToast("Unable to connect to dashboard.", true);
@@ -1122,6 +1265,38 @@
     } catch (err) {
       if (err.message !== "Unauthorized") showToast("Failed to delete trip.", true);
     }
+  });
+
+  // Range Confidence listeners
+  document.querySelectorAll(".rc-mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      rcMode = btn.dataset.wh;
+      document.querySelectorAll(".rc-mode-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      $("rc-mode-chip").textContent = btn.dataset.label;
+      updateRangeConfidence();
+    });
+  });
+  $("rc-trip-km").addEventListener("input", updateRangeConfidence);
+  $("rc-roundtrip-btn").addEventListener("click", () => {
+    rcRoundTrip = !rcRoundTrip;
+    $("rc-roundtrip-btn").setAttribute("aria-pressed", String(rcRoundTrip));
+    updateRangeConfidence();
+  });
+  document.querySelectorAll(".rc-preset-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      $("rc-trip-km").value = btn.dataset.km;
+      updateRangeConfidence();
+    });
+  });
+
+  // Charge sessions timeframe
+  document.querySelectorAll(".charges-range-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      chargesDays = Number(btn.dataset.days);
+      document.querySelectorAll(".charges-range-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      $("charges-export-btn").href = `/api/charges/export.csv?days=${chargesDays}`;
+      loadCharges();
+    });
   });
 
   initTheme();

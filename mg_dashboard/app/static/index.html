@@ -522,6 +522,126 @@
         </div>
         <div id="chart-power-charge" class="chart-host tall"></div>
       </article>
+
+      <!-- #3: Range Confidence Calculator & Trip Feasibility Checker -->
+      <article class="surface-card">
+        <div class="card-head">
+          <div>
+            <h2>Range Confidence</h2>
+            <p class="card-sub">Compare MG's estimate against real driving efficiency</p>
+          </div>
+          <span id="rc-mode-chip" class="tag cyan">Normal</span>
+        </div>
+
+        <div class="rc-compare-row">
+          <div class="stat-pill">
+            <span>MG Estimate</span>
+            <strong id="rc-mg-range">-- <small>km</small></strong>
+          </div>
+          <div class="stat-pill accent-bg">
+            <span>Real-World Range</span>
+            <strong id="rc-real-range">-- <small>km</small></strong>
+          </div>
+          <div class="stat-pill">
+            <span>Efficiency Basis</span>
+            <strong id="rc-basis-wh">-- <small>Wh/km</small></strong>
+          </div>
+        </div>
+
+        <div class="rc-mode-pills" role="group" aria-label="Driving efficiency profile">
+          <button type="button" class="rc-mode-btn" data-wh="125" data-label="Eco City">Eco City (125)</button>
+          <button type="button" class="rc-mode-btn active" data-wh="auto" data-label="Normal">Actual / Normal</button>
+          <button type="button" class="rc-mode-btn" data-wh="155" data-label="Highway">Highway (155)</button>
+          <button type="button" class="rc-mode-btn" data-wh="170" data-label="Conservative">Conservative (170)</button>
+        </div>
+
+        <div class="rc-checker-box">
+          <div class="rc-input-row">
+            <label class="rc-input-label" for="rc-trip-km">Check Trip Distance (km)</label>
+            <div class="rc-input-controls">
+              <input id="rc-trip-km" type="number" min="1" max="1000" step="1" value="86" inputmode="numeric" />
+              <button id="rc-roundtrip-btn" type="button" class="ghost-toggle" aria-pressed="false">Round Trip</button>
+            </div>
+          </div>
+          <div class="rc-presets">
+            <button type="button" class="rc-preset-btn" data-km="20">20 km</button>
+            <button type="button" class="rc-preset-btn" data-km="50">50 km</button>
+            <button type="button" class="rc-preset-btn" data-km="86">86 km</button>
+            <button type="button" class="rc-preset-btn" data-km="150">150 km</button>
+          </div>
+          <div id="rc-result-box" class="rc-result ok">
+            <div class="rc-result-main">
+              <strong id="rc-result-title">Enter distance</strong>
+              <span id="rc-result-sub" class="card-sub">—</span>
+            </div>
+            <div class="rc-result-metrics">
+              <span id="rc-result-kwh">-- kWh</span>
+              <span id="rc-result-cost">₹--</span>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- #2: Smart Charging Cost & Charge Session Log -->
+      <div class="insights-head wrap-head">
+        <div>
+          <h2>Charge Sessions &amp; Cost</h2>
+          <p class="card-sub">Auto-logged whenever your MG ZS EV charges</p>
+        </div>
+        <div class="trips-toolbar">
+          <div class="range-seg" role="tablist" aria-label="Charge session timeframe">
+            <button type="button" class="charges-range-btn" data-days="7">7D</button>
+            <button type="button" class="charges-range-btn active" data-days="30">30D</button>
+            <button type="button" class="charges-range-btn" data-days="365">All</button>
+          </div>
+          <a id="charges-export-btn" class="btn-soft btn-xs" href="/api/charges/export.csv?days=365" download>Export CSV</a>
+        </div>
+      </div>
+
+      <div id="active-charge-banner" class="active-trip-card hidden">
+        <div class="active-trip-dot"></div>
+        <div>
+          <strong>Charging Session Active</strong>
+          <p id="active-charge-meta" class="card-sub">Tracking kWh, peak power &amp; cost…</p>
+        </div>
+        <strong id="active-charge-kwh" class="accent-val">0.0 kWh</strong>
+      </div>
+
+      <div class="trip-summary-grid">
+        <article class="bento-card">
+          <div class="bento-label">Energy Added</div>
+          <div class="bento-value" id="sum-chg-kwh">-- <small>kWh</small></div>
+          <div class="bento-foot" id="sum-chg-count">0 sessions</div>
+        </article>
+        <article class="bento-card">
+          <div class="bento-label">Charging Cost</div>
+          <div class="bento-value" id="sum-chg-cost">₹--</div>
+          <div class="bento-foot" id="sum-chg-tariff">@ ₹8.0 / kWh</div>
+        </article>
+        <article class="bento-card">
+          <div class="bento-label">Avg Charge Speed</div>
+          <div class="bento-value" id="sum-chg-pwr">-- <small>kW</small></div>
+          <div class="bento-foot" id="sum-chg-dur">-- min total</div>
+        </article>
+        <article class="bento-card">
+          <div class="bento-label">30D Net Savings</div>
+          <div class="bento-value accent-green" id="sum-chg-saved">₹--</div>
+          <div class="bento-foot" id="sum-chg-petrol">vs ₹-- petrol</div>
+        </article>
+      </div>
+
+      <article class="surface-card">
+        <div class="card-head">
+          <h2>Recent Charge Sessions</h2>
+          <span id="charges-list-count" class="tag">0</span>
+        </div>
+        <div id="charges-list" class="trips-list">
+          <div class="empty-trips">
+            <strong>No charging sessions recorded yet</strong>
+            <p>Each charge cycle will be saved automatically with kWh added, avg/peak kW, duration, charger name, and estimated ₹ cost.</p>
+          </div>
+        </div>
+      </article>
     </section>
 
     <!-- =====================================================================

@@ -12,6 +12,7 @@ from .config import Settings
 from .db import TelemetryDB
 from .models import (
     CapabilitiesInfo,
+    ChargeSessionsResponse,
     ConnectionState,
     ControlResult,
     DashboardConfigInfo,
@@ -109,6 +110,7 @@ class DashboardManager:
         if self.provider.is_demo:
             self.db.seed_demo_history_if_empty()
             self.db.seed_demo_trips_if_empty()
+            self.db.seed_demo_charge_sessions_if_empty()
             self.db.record_event("info", "system", "Dashboard started in Demo Mode (MG ZS EV India simulator)")
         else:
             self.db.record_event("info", "system", "Dashboard started in Live MG i-SMART India mode")
@@ -169,6 +171,7 @@ class DashboardManager:
 
             if outcome.snapshot is not None:
                 self._track_trip_transition(outcome.snapshot)
+                self._track_charge_session(outcome.snapshot)
                 self._telemetry = outcome.snapshot
                 self._last_updated = outcome.snapshot.timestamp
                 now_mono = time.monotonic()
@@ -249,6 +252,50 @@ class DashboardManager:
             if should_finish:
                 self._idle_polls_on_active_trip = 0
                 self.db.record_event("info", "trip", "Trip completed & saved")
+
+    def _track_charge_session(self, snap: TelemetrySnapshot) -> None:
+        """Automatically detect, update, and finalize EV charging sessions."""
+        active = self.db.get_active_charge_row(is_demo=snap.is_demo)
+        is_charging = bool(snap.charge and snap.charge.is_charging)
+        if active is None:
+            if is_charging:
+                self.db.start_charge_session(snap)
+                self.db.record_event("info", "charge", "Charging session started")
+            return
+        active_id = int(active["id"])
+        if is_charging:
+            self.db.update_active_charge_session(active_id, snap, complete=False)
+        else:
+            self.db.update_active_charge_session(active_id, snap, complete=True)
+            self.db.record_event("info", "charge", "Charging session completed & logged")
+
+    def get_charge_sessions_response(self, *, days: int = 30, limit: int = 50) -> ChargeSessionsResponse:
+        active, sessions, summary = self.db.get_charge_sessions(
+            is_demo=self.provider.is_demo,
+            days=days,
+            limit=limit,
+            tariff_inr_per_kwh=self.settings.ev_tariff_inr_per_kwh,
+            petrol_price_inr_per_l=self.settings.petrol_price_inr_per_l,
+            petrol_kmpl_baseline=self.settings.petrol_kmpl_baseline,
+        )
+        _, _, trip_summary = self.db.get_trips(
+            is_demo=self.provider.is_demo,
+            days=30,
+            limit=50,
+            tariff_inr_per_kwh=self.settings.ev_tariff_inr_per_kwh,
+            petrol_price_inr_per_l=self.settings.petrol_price_inr_per_l,
+            petrol_kmpl_baseline=self.settings.petrol_kmpl_baseline,
+        )
+        return ChargeSessionsResponse(
+            is_demo=self.provider.is_demo,
+            tariff_inr_per_kwh=self.settings.ev_tariff_inr_per_kwh,
+            petrol_price_inr_per_l=self.settings.petrol_price_inr_per_l,
+            petrol_kmpl_baseline=self.settings.petrol_kmpl_baseline,
+            actual_wh_per_km=trip_summary.avg_wh_per_km,
+            summary=summary,
+            active_session=active,
+            sessions=sessions,
+        )
 
     def get_trips_response(self, *, days: int = 30, limit: int = 50) -> TripsResponse:
         active, trips, summary = self.db.get_trips(

@@ -199,6 +199,57 @@ class TestDashboardAPI(unittest.TestCase):
                 self.assertEqual(del_resp.status_code, 200)
                 self.assertEqual(client.get(f"/api/trips/{first_id}").status_code, 404)
 
+                # Charge Sessions & Cost Log
+                chg_resp = client.get("/api/charges?days=30")
+                self.assertEqual(chg_resp.status_code, 200)
+                chg_data = chg_resp.json()
+                self.assertGreaterEqual(chg_data["summary"]["session_count"], 3)
+                self.assertGreater(chg_data["summary"]["total_energy_kwh"], 0)
+                self.assertGreater(chg_data["summary"]["month_net_savings_inr"], 0)
+
+                chg_csv = client.get("/api/charges/export.csv?days=365")
+                self.assertEqual(chg_csv.status_code, 200)
+                self.assertIn("text/csv", chg_csv.headers["content-type"])
+                self.assertIn("energy_added_kwh", chg_csv.text)
+
+                cid = chg_data["sessions"][0]["id"]
+                self.assertEqual(client.delete(f"/api/charges/{cid}").status_code, 200)
+                self.assertEqual(client.delete(f"/api/charges/{cid}").status_code, 404)
+
+    def test_automatic_charge_session_tracking(self) -> None:
+        import time
+        from app.models import ChargeInfo, TelemetrySnapshot
+
+        with tempfile.TemporaryDirectory() as tmp:
+            app = create_app(settings=make_settings(Path(tmp), demo_mode=False))
+            manager = app.state.manager
+            db = app.state.db
+
+            base_ts = int(time.time()) - 7200
+            s1 = TelemetrySnapshot(
+                timestamp=base_ts, soc=40.0, odometer_km=50100.0, is_demo=False,
+                charge=ChargeInfo(is_charging=True, is_plugged_in=True, charging_type=1, charging_power_kw=6.8, battery_energy_kwh=20.1, charging_pile_supplier="Exicom"),
+            )
+            s2 = TelemetrySnapshot(
+                timestamp=base_ts + 3600, soc=54.0, odometer_km=50100.0, is_demo=False,
+                charge=ChargeInfo(is_charging=True, is_plugged_in=True, charging_type=1, charging_power_kw=7.2, battery_energy_kwh=27.2, charging_pile_supplier="Exicom"),
+            )
+            s3 = TelemetrySnapshot(
+                timestamp=base_ts + 5400, soc=61.0, odometer_km=50100.0, is_demo=False,
+                charge=ChargeInfo(is_charging=False, is_plugged_in=True, charging_type=1, charging_power_kw=0.0, battery_energy_kwh=30.7, charging_pile_supplier="Exicom"),
+            )
+            manager._track_charge_session(s1)
+            manager._track_charge_session(s2)
+            manager._track_charge_session(s3)
+
+            active, sessions, summary = db.get_charge_sessions(is_demo=False, days=30, tariff_inr_per_kwh=8.0)
+            self.assertIsNone(active)
+            self.assertEqual(len(sessions), 1)
+            self.assertAlmostEqual(sessions[0].energy_added_kwh, 10.6, places=1)
+            self.assertEqual(sessions[0].peak_power_kw, 7.2)
+            self.assertAlmostEqual(sessions[0].cost_inr, 84.8, places=1)
+            self.assertEqual(summary.session_count, 1)
+
     def test_automatic_trip_tracking_and_eco_score(self) -> None:
         from app.db import compute_eco_score, compute_trip_metrics
         from app.models import GpsInfo, OpeningsStatus, TelemetrySnapshot

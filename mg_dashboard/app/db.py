@@ -9,7 +9,15 @@ import threading
 import time
 from pathlib import Path
 
-from .models import EventEntry, HistoryPoint, TelemetrySnapshot, TripRecord, TripSummaryStats
+from .models import (
+    ChargeSessionRecord,
+    ChargeSummaryStats,
+    EventEntry,
+    HistoryPoint,
+    TelemetrySnapshot,
+    TripRecord,
+    TripSummaryStats,
+)
 
 
 DEFAULT_BATTERY_KWH = 50.3
@@ -153,6 +161,27 @@ class TelemetryDB:
                 );
                 CREATE INDEX IF NOT EXISTS idx_trips_demo_start
                     ON trips(is_demo, start_time DESC);
+
+                CREATE TABLE IF NOT EXISTS charge_sessions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    status TEXT NOT NULL DEFAULT 'completed',
+                    start_time INTEGER NOT NULL,
+                    end_time INTEGER,
+                    start_soc REAL,
+                    end_soc REAL,
+                    start_energy_kwh REAL,
+                    end_energy_kwh REAL,
+                    energy_added_kwh REAL NOT NULL DEFAULT 0.0,
+                    power_sum REAL NOT NULL DEFAULT 0.0,
+                    power_count INTEGER NOT NULL DEFAULT 0,
+                    peak_power_kw REAL,
+                    charging_type INTEGER,
+                    charger_name TEXT,
+                    odometer_km REAL,
+                    is_demo INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE INDEX IF NOT EXISTS idx_charges_demo_start
+                    ON charge_sessions(is_demo, start_time DESC);
                 """
             )
 
@@ -667,6 +696,280 @@ class TelemetryDB:
                 climate_used=ac,
                 journey_id=1040 - idx,
                 title=title,
+                is_demo=True,
+            )
+
+    def _row_to_charge(self, row: sqlite3.Row, *, tariff_inr_per_kwh: float = 8.0) -> ChargeSessionRecord:
+        start_time = int(row["start_time"])
+        end_time = int(row["end_time"]) if row["end_time"] is not None else None
+        duration_min = round((end_time - start_time) / 60.0, 1) if (end_time is not None and end_time >= start_time) else None
+
+        start_soc = row["start_soc"]
+        end_soc = row["end_soc"]
+        soc_added = round(max(0.0, end_soc - start_soc), 1) if (start_soc is not None and end_soc is not None) else None
+        energy_added = round(max(0.0, float(row["energy_added_kwh"] or 0.0)), 2)
+        if energy_added <= 0.0 and soc_added is not None and soc_added > 0:
+            energy_added = round(soc_added / 100.0 * DEFAULT_BATTERY_KWH, 2)
+
+        power_cnt = int(row["power_count"] or 0)
+        avg_power = round(float(row["power_sum"]) / power_cnt, 2) if power_cnt > 0 else None
+        if avg_power is None and duration_min and duration_min >= 1.0 and energy_added > 0:
+            avg_power = round(energy_added / (duration_min / 60.0), 2)
+
+        return ChargeSessionRecord(
+            id=int(row["id"]),
+            status="active" if row["status"] == "active" else "completed",
+            start_time=start_time,
+            end_time=end_time,
+            duration_min=duration_min,
+            start_soc=start_soc,
+            end_soc=end_soc,
+            soc_added_pct=soc_added,
+            energy_added_kwh=energy_added,
+            avg_power_kw=avg_power,
+            peak_power_kw=round(float(row["peak_power_kw"]), 2) if row["peak_power_kw"] is not None else None,
+            charging_type=row["charging_type"],
+            charger_name=row["charger_name"],
+            odometer_km=row["odometer_km"],
+            cost_inr=round(energy_added * tariff_inr_per_kwh, 2),
+            is_demo=bool(row["is_demo"]),
+        )
+
+    def get_active_charge_row(self, *, is_demo: bool) -> sqlite3.Row | None:
+        with self._lock, closing(self._connect()) as conn, conn:
+            return conn.execute(
+                """
+                SELECT * FROM charge_sessions
+                WHERE is_demo = ? AND status = 'active'
+                ORDER BY start_time DESC, id DESC LIMIT 1
+                """,
+                (1 if is_demo else 0,),
+            ).fetchone()
+
+    def start_charge_session(self, snap: TelemetrySnapshot) -> int:
+        c = snap.charge
+        pwr = c.charging_power_kw if (c and c.charging_power_kw and c.charging_power_kw > 0.1) else None
+        energy = c.battery_energy_kwh if c else None
+        name = None
+        if c:
+            parts = [p for p in [c.charging_pile_supplier, c.charging_pile_id] if p]
+            name = " • ".join(parts) if parts else ("DC Fast Charger" if c.charging_type == 2 else "AC Charger")
+        with self._lock, closing(self._connect()) as conn, conn:
+            cur = conn.execute(
+                """
+                INSERT INTO charge_sessions (
+                    status, start_time, end_time, start_soc, end_soc,
+                    start_energy_kwh, end_energy_kwh, energy_added_kwh,
+                    power_sum, power_count, peak_power_kw,
+                    charging_type, charger_name, odometer_km, is_demo
+                ) VALUES ('active', ?, ?, ?, ?, ?, ?, 0.0, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    snap.timestamp,
+                    snap.timestamp,
+                    snap.soc,
+                    snap.soc,
+                    energy,
+                    energy,
+                    pwr or 0.0,
+                    1 if pwr is not None else 0,
+                    pwr,
+                    c.charging_type if c else None,
+                    name,
+                    snap.odometer_km,
+                    1 if snap.is_demo else 0,
+                ),
+            )
+            return int(cur.lastrowid)
+
+    def update_active_charge_session(self, session_id: int, snap: TelemetrySnapshot, *, complete: bool = False) -> None:
+        c = snap.charge
+        pwr = c.charging_power_kw if (c and c.charging_power_kw and c.charging_power_kw > 0.1) else None
+        cur_energy = c.battery_energy_kwh if c else None
+        with self._lock, closing(self._connect()) as conn, conn:
+            row = conn.execute("SELECT * FROM charge_sessions WHERE id = ?", (session_id,)).fetchone()
+            if row is None:
+                return
+            start_soc = row["start_soc"]
+            end_soc = snap.soc if snap.soc is not None else row["end_soc"]
+            start_e = row["start_energy_kwh"]
+            end_e = cur_energy if cur_energy is not None else row["end_energy_kwh"]
+            added_e = float(row["energy_added_kwh"] or 0.0)
+            if start_e is not None and end_e is not None and end_e >= start_e:
+                added_e = round(end_e - start_e, 2)
+            elif start_soc is not None and end_soc is not None and end_soc >= start_soc:
+                added_e = round((end_soc - start_soc) / 100.0 * DEFAULT_BATTERY_KWH, 2)
+
+            prev_peak = row["peak_power_kw"]
+            peak = prev_peak
+            if pwr is not None and (prev_peak is None or pwr > prev_peak):
+                peak = round(pwr, 2)
+
+            if complete and added_e < 0.2 and (start_soc is None or end_soc is None or (end_soc - start_soc) < 0.5):
+                conn.execute("DELETE FROM charge_sessions WHERE id = ?", (session_id,))
+                return
+
+            conn.execute(
+                """
+                UPDATE charge_sessions SET
+                    status = ?,
+                    end_time = ?,
+                    end_soc = COALESCE(?, end_soc),
+                    end_energy_kwh = ?,
+                    energy_added_kwh = ?,
+                    power_sum = ?,
+                    power_count = ?,
+                    peak_power_kw = ?,
+                    odometer_km = COALESCE(?, odometer_km)
+                WHERE id = ?
+                """,
+                (
+                    "completed" if complete else "active",
+                    snap.timestamp,
+                    snap.soc,
+                    end_e,
+                    added_e,
+                    float(row["power_sum"] or 0.0) + (pwr or 0.0),
+                    int(row["power_count"] or 0) + (1 if pwr is not None else 0),
+                    peak,
+                    snap.odometer_km,
+                    session_id,
+                ),
+            )
+
+    def record_completed_charge_session(
+        self,
+        *,
+        start_time: int,
+        end_time: int,
+        start_soc: float,
+        end_soc: float,
+        energy_added_kwh: float,
+        avg_power_kw: float,
+        peak_power_kw: float,
+        charging_type: int = 1,
+        charger_name: str = "Home AC 7.4 kW",
+        odometer_km: float | None = None,
+        is_demo: bool = False,
+    ) -> int:
+        with self._lock, closing(self._connect()) as conn, conn:
+            cur = conn.execute(
+                """
+                INSERT INTO charge_sessions (
+                    status, start_time, end_time, start_soc, end_soc,
+                    start_energy_kwh, end_energy_kwh, energy_added_kwh,
+                    power_sum, power_count, peak_power_kw,
+                    charging_type, charger_name, odometer_km, is_demo
+                ) VALUES ('completed', ?, ?, ?, ?, NULL, NULL, ?, ?, 1, ?, ?, ?, ?, ?)
+                """,
+                (
+                    start_time, end_time, start_soc, end_soc, energy_added_kwh,
+                    avg_power_kw, peak_power_kw, charging_type, charger_name,
+                    odometer_km, 1 if is_demo else 0,
+                ),
+            )
+            return int(cur.lastrowid)
+
+    def get_charge_sessions(
+        self,
+        *,
+        is_demo: bool,
+        days: int = 30,
+        limit: int = 50,
+        tariff_inr_per_kwh: float = 8.0,
+        petrol_price_inr_per_l: float = 104.0,
+        petrol_kmpl_baseline: float = 12.0,
+    ) -> tuple[ChargeSessionRecord | None, list[ChargeSessionRecord], ChargeSummaryStats]:
+        days = max(1, min(days, 3650))
+        limit = max(1, min(limit, 500))
+        now = int(time.time())
+        cutoff = now - days * 86400
+        month_cutoff = now - 30 * 86400
+        with self._lock, closing(self._connect()) as conn, conn:
+            active_row = conn.execute(
+                """
+                SELECT * FROM charge_sessions
+                WHERE is_demo = ? AND status = 'active'
+                ORDER BY start_time DESC, id DESC LIMIT 1
+                """,
+                (1 if is_demo else 0,),
+            ).fetchone()
+            rows = conn.execute(
+                """
+                SELECT * FROM charge_sessions
+                WHERE is_demo = ? AND status = 'completed' AND start_time >= ?
+                ORDER BY start_time DESC, id DESC LIMIT ?
+                """,
+                (1 if is_demo else 0, cutoff, limit),
+            ).fetchall()
+            month_rows = conn.execute(
+                """
+                SELECT energy_added_kwh FROM charge_sessions
+                WHERE is_demo = ? AND status = 'completed' AND start_time >= ?
+                """,
+                (1 if is_demo else 0, month_cutoff),
+            ).fetchall()
+
+        active = self._row_to_charge(active_row, tariff_inr_per_kwh=tariff_inr_per_kwh) if active_row else None
+        sessions = [self._row_to_charge(r, tariff_inr_per_kwh=tariff_inr_per_kwh) for r in rows]
+
+        total_e = round(sum(s.energy_added_kwh for s in sessions), 2)
+        total_dur = round(sum(s.duration_min or 0.0 for s in sessions), 1)
+        total_cost = round(sum(s.cost_inr for s in sessions), 2)
+        pwr_vals = [s.avg_power_kw for s in sessions if s.avg_power_kw is not None]
+        avg_pwr = round(sum(pwr_vals) / len(pwr_vals), 2) if pwr_vals else None
+
+        month_e = round(sum(float(r["energy_added_kwh"] or 0.0) for r in month_rows), 2)
+        month_cost = round(month_e * tariff_inr_per_kwh, 2)
+        # Estimate equivalent km from 145 Wh/km real-world efficiency (~6.9 km/kWh)
+        est_km = month_e * (1000.0 / 145.0)
+        month_petrol = round((est_km / max(petrol_kmpl_baseline, 1.0)) * petrol_price_inr_per_l, 2)
+        month_saved = round(month_petrol - month_cost, 2)
+
+        return active, sessions, ChargeSummaryStats(
+            session_count=len(sessions),
+            total_energy_kwh=total_e,
+            total_duration_min=total_dur,
+            avg_power_kw=avg_pwr,
+            total_cost_inr=total_cost,
+            month_charge_cost_inr=month_cost,
+            month_energy_kwh=month_e,
+            month_petrol_equiv_inr=month_petrol,
+            month_net_savings_inr=month_saved,
+        )
+
+    def delete_charge_session(self, session_id: int) -> bool:
+        with self._lock, closing(self._connect()) as conn, conn:
+            cur = conn.execute("DELETE FROM charge_sessions WHERE id = ?", (session_id,))
+            return cur.rowcount > 0
+
+    def seed_demo_charge_sessions_if_empty(self) -> None:
+        with self._lock, closing(self._connect()) as conn, conn:
+            row = conn.execute("SELECT COUNT(*) AS cnt FROM charge_sessions WHERE is_demo = 1").fetchone()
+            if row and int(row["cnt"]) > 0:
+                return
+        now = int(time.time())
+        samples = [
+            # (hours_ago, dur_min, start_soc, end_soc, kwh, avg_kw, peak_kw, type, name, odo)
+            (18, 265, 38.0, 96.0, 29.2, 6.6, 7.2, 1, "Exicom Home AC 7.4 kW", 18482.6),
+            (46, 52, 24.0, 86.0, 31.2, 36.0, 48.5, 2, "Tata Power DC Fast • Expressway", 18349.9),
+            (92, 210, 48.0, 94.0, 23.1, 6.6, 7.1, 1, "Exicom Home AC 7.4 kW", 18261.7),
+            (160, 295, 22.0, 98.0, 38.2, 6.9, 7.3, 1, "Exicom Home AC 7.4 kW", 18110.2),
+        ]
+        for h_ago, dur_m, s_soc, e_soc, kwh, avg_kw, peak_kw, ctype, name, odo in samples:
+            end_t = now - h_ago * 3600
+            start_t = end_t - int(dur_m * 60)
+            self.record_completed_charge_session(
+                start_time=start_t,
+                end_time=end_t,
+                start_soc=s_soc,
+                end_soc=e_soc,
+                energy_added_kwh=kwh,
+                avg_power_kw=avg_kw,
+                peak_power_kw=peak_kw,
+                charging_type=ctype,
+                charger_name=name,
+                odometer_km=odo,
                 is_demo=True,
             )
 

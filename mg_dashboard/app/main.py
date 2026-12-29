@@ -19,7 +19,15 @@ from pydantic import BaseModel
 from .config import Settings, load_settings
 from .db import TelemetryDB
 from .manager import DashboardManager
-from .models import ControlResult, DashboardStateResponse, EventEntry, HistoryPoint, TripRecord, TripsResponse
+from .models import (
+    ChargeSessionsResponse,
+    ControlResult,
+    DashboardStateResponse,
+    EventEntry,
+    HistoryPoint,
+    TripRecord,
+    TripsResponse,
+)
 from .provider import TelemetryProvider
 
 logging.basicConfig(
@@ -210,6 +218,51 @@ def create_app(
     async def delete_trip(trip_id: int) -> dict[str, bool]:
         if not db.delete_trip(trip_id):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Trip not found.")
+        return {"ok": True}
+
+    @app.get("/api/charges", response_model=ChargeSessionsResponse, dependencies=[Depends(require_auth)])
+    async def get_charges(
+        days: int = Query(default=30, ge=1, le=3650),
+        limit: int = Query(default=50, ge=1, le=500),
+    ) -> ChargeSessionsResponse:
+        return manager.get_charge_sessions_response(days=days, limit=limit)
+
+    @app.get("/api/charges/export.csv", dependencies=[Depends(require_auth)])
+    async def export_charges_csv(days: int = Query(default=365, ge=1, le=3650)) -> Response:
+        data = manager.get_charge_sessions_response(days=days, limit=500)
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow([
+            "id", "start_time", "end_time", "duration_min",
+            "start_soc", "end_soc", "soc_added_pct", "energy_added_kwh",
+            "avg_power_kw", "peak_power_kw", "charger_name", "odometer_km", "cost_inr",
+        ])
+        for s in data.sessions:
+            writer.writerow([
+                s.id,
+                datetime.fromtimestamp(s.start_time).isoformat(timespec="seconds"),
+                datetime.fromtimestamp(s.end_time).isoformat(timespec="seconds") if s.end_time else "",
+                s.duration_min if s.duration_min is not None else "",
+                s.start_soc if s.start_soc is not None else "",
+                s.end_soc if s.end_soc is not None else "",
+                s.soc_added_pct if s.soc_added_pct is not None else "",
+                s.energy_added_kwh,
+                s.avg_power_kw if s.avg_power_kw is not None else "",
+                s.peak_power_kw if s.peak_power_kw is not None else "",
+                s.charger_name or "",
+                s.odometer_km if s.odometer_km is not None else "",
+                s.cost_inr,
+            ])
+        return Response(
+            content=buf.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="mg_zs_ev_charges.csv"'},
+        )
+
+    @app.delete("/api/charges/{session_id}", dependencies=[Depends(require_auth)])
+    async def delete_charge(session_id: int) -> dict[str, bool]:
+        if not db.delete_charge_session(session_id):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Charge session not found.")
         return {"ok": True}
 
     @app.get("/api/stream", dependencies=[Depends(require_auth)])

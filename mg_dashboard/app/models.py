@@ -244,6 +244,48 @@ class TripsResponse(BaseModel):
     live_counters: LiveTripCounters = Field(default_factory=LiveTripCounters)
 
 
+class ChargeSessionRecord(BaseModel):
+    id: int
+    status: Literal["active", "completed"] = "completed"
+    start_time: int
+    end_time: int | None = None
+    duration_min: float | None = None
+    start_soc: float | None = None
+    end_soc: float | None = None
+    soc_added_pct: float | None = None
+    energy_added_kwh: float = 0.0
+    avg_power_kw: float | None = None
+    peak_power_kw: float | None = None
+    charging_type: int | None = None
+    charger_name: str | None = None
+    odometer_km: float | None = None
+    cost_inr: float = 0.0
+    is_demo: bool = False
+
+
+class ChargeSummaryStats(BaseModel):
+    session_count: int = 0
+    total_energy_kwh: float = 0.0
+    total_duration_min: float = 0.0
+    avg_power_kw: float | None = None
+    total_cost_inr: float = 0.0
+    month_charge_cost_inr: float = 0.0
+    month_energy_kwh: float = 0.0
+    month_petrol_equiv_inr: float = 0.0
+    month_net_savings_inr: float = 0.0
+
+
+class ChargeSessionsResponse(BaseModel):
+    is_demo: bool
+    tariff_inr_per_kwh: float
+    petrol_price_inr_per_l: float
+    petrol_kmpl_baseline: float
+    actual_wh_per_km: float | None = None
+    summary: ChargeSummaryStats
+    active_session: ChargeSessionRecord | None = None
+    sessions: list[ChargeSessionRecord] = Field(default_factory=list)
+
+
 class DashboardStateResponse(BaseModel):
     connection_state: ConnectionState
     status_message: str

@@ -1488,6 +1488,168 @@ button:disabled, a.disabled { opacity: 0.42; pointer-events: none; cursor: not-a
 .trip-detail-list { max-height: 260px; overflow-y: auto; }
 .trip-modal-actions { grid-template-columns: 1fr auto; }
 
+/* Range Confidence Calculator */
+.rc-compare-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.rc-mode-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rc-mode-btn {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-elev);
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.rc-mode-btn.active {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  border-color: transparent;
+  color: #ffffff;
+}
+.rc-checker-box {
+  background: var(--surface-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rc-input-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.rc-input-label { font-size: 0.8rem; font-weight: 650; color: var(--text-strong); }
+.rc-input-controls { display: flex; align-items: center; gap: 8px; }
+.rc-input-controls input {
+  width: 96px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-solid);
+  color: var(--text-strong);
+  font-size: 0.96rem;
+  font-weight: 700;
+  text-align: right;
+}
+.ghost-toggle {
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-solid);
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.ghost-toggle[aria-pressed="true"] {
+  background: var(--accent-bg);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.rc-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.rc-preset-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-solid);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rc-preset-btn:hover { border-color: var(--accent); color: var(--accent); }
+.rc-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(52, 211, 153, 0.38);
+  background: var(--emerald-bg);
+}
+.rc-result.warn { border-color: rgba(251, 191, 36, 0.5); background: var(--amber-bg); }
+.rc-result.low { border-color: rgba(251, 113, 133, 0.55); background: var(--rose-bg); }
+.rc-result-main { display: flex; flex-direction: column; gap: 2px; }
+.rc-result-main strong { font-size: 0.94rem; color: var(--text-strong); }
+.rc-result-metrics { display: flex; gap: 10px; font-size: 0.84rem; font-weight: 700; color: var(--text-strong); }
+
+/* Charge Session Row */
+.charges-range-btn {
+  padding: 6px 13px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.charges-range-btn.active {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #fff;
+}
+.charge-row-card {
+  display: grid;
+  grid-template-columns: 56px 1fr auto;
+  align-items: center;
+  gap: 13px;
+  padding: 13px 15px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-elev);
+  border: 1px solid var(--border);
+}
+.chg-type-badge {
+  width: 52px;
+  height: 52px;
+  border-radius: 15px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 800;
+  background: var(--emerald-bg);
+  color: var(--emerald-text);
+  border: 1px solid rgba(52, 211, 153, 0.3);
+}
+.chg-type-badge.dc {
+  background: var(--accent-bg);
+  color: var(--accent);
+  border-color: rgba(56, 189, 248, 0.35);
+}
+.chg-type-badge small { font-size: 0.58rem; font-weight: 600; opacity: 0.85; margin-top: 2px; }
+.chg-del-btn {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  cursor: pointer;
+  margin-top: 4px;
+}
+.chg-del-btn:hover { color: var(--rose-text); border-color: rgba(251, 113, 133, 0.45); }
+
+@media (max-width: 680px) {
+  .rc-compare-row { grid-template-columns: 1fr; }
+}
+
 /* Responsive Breakpoints (Native App Experience on Phones!) */
 @media (max-width: 900px) {
   .bento-grid, .trip-summary-grid, .counter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
