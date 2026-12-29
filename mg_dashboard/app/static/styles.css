@@ -32,11 +32,11 @@
   --chart-grid: rgba(255, 255, 255, 0.08);
   --chart-label: #7c8aa3;
   --dock-bg: rgba(12, 16, 25, 0.86);
-  --stage-bg: radial-gradient(ellipse 75% 65% at 50% 45%, rgba(56, 189, 248, 0.16) 0%, #0d1322 58%, #070a12 100%);
-  --stage-ink: #f1f5f9;
-  --stage-muted: #94a3b8;
-  --stage-chip-bg: rgba(15, 23, 42, 0.65);
-  --stage-chip-border: rgba(255, 255, 255, 0.14);
+  --stage-bg: linear-gradient(180deg, #f3f5f9 0%, #e7ebf1 100%);
+  --stage-ink: #0f172a;
+  --stage-muted: #475569;
+  --stage-chip-bg: rgba(255, 255, 255, 0.78);
+  --stage-chip-border: rgba(15, 23, 42, 0.12);
   --geo-wire: rgba(255, 255, 255, 0.22);
   --geo-floor: rgba(255, 255, 255, 0.03);
   --geo-floor-line: rgba(255, 255, 255, 0.08);
@@ -160,7 +160,7 @@
   --border: rgba(255, 255, 255, 0.09);
   --border-strong: rgba(255, 255, 255, 0.16);
   --dock-bg: rgba(0, 0, 0, 0.92);
-  --stage-bg: radial-gradient(ellipse 72% 62% at 50% 48%, rgba(56, 189, 248, 0.14) 0%, #05070c 60%, #000000 100%);
+  --stage-bg: linear-gradient(180deg, #f3f5f9 0%, #e7ebf1 100%);
 }
 
 /* Surface Styles */

@@ -116,7 +116,7 @@
       <div class="trip-modal-head">
         <div>
           <h2 id="theme-modal-title">Theme Studio</h2>
-          <p class="muted small">Customize colors, surface style &amp; your geometric ZS EV</p>
+          <p class="muted small">Customize colors &amp; surface style for your dashboard</p>
         </div>
         <button id="theme-modal-close" type="button" class="icon-btn" aria-label="Close theme studio">
           <svg viewBox="0 0 24 24" class="svg-icon sm"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -174,27 +174,14 @@
         </label>
       </div>
 
-      <div class="studio-section">
-        <span class="studio-label">Card Surface Style</span>
-        <div class="studio-seg" role="group" aria-label="Card surface style">
-          <button type="button" class="studio-opt" data-surface="glass">Glass</button>
-          <button type="button" class="studio-opt" data-surface="solid">Solid</button>
-          <button type="button" class="studio-opt" data-surface="minimal">Minimal</button>
+        <div class="studio-section">
+          <span class="studio-label">Card Surface Style</span>
+          <div class="studio-seg" role="group" aria-label="Card surface style">
+            <button type="button" class="studio-opt" data-surface="glass">Glass</button>
+            <button type="button" class="studio-opt" data-surface="solid">Solid</button>
+            <button type="button" class="studio-opt" data-surface="minimal">Minimal</button>
+          </div>
         </div>
-      </div>
-
-      <div class="studio-section">
-        <span class="studio-label">Geometric ZS EV Color</span>
-        <div class="car-color-row" role="group" aria-label="Geometric car color">
-          <button type="button" class="car-swatch active" data-car-color="accent" title="Match portal accent">Auto</button>
-          <button type="button" class="car-swatch" data-car-color="cyan" title="Electric Cyan" style="background:#38bdf8"></button>
-          <button type="button" class="car-swatch" data-car-color="crimson" title="Glaze Red" style="background:#f43f5e"></button>
-          <button type="button" class="car-swatch" data-car-color="emerald" title="EV Emerald" style="background:#10b981"></button>
-          <button type="button" class="car-swatch" data-car-color="indigo" title="Cosmic Indigo" style="background:#6366f1"></button>
-          <button type="button" class="car-swatch" data-car-color="amber" title="Solar Amber" style="background:#f59e0b"></button>
-          <button type="button" class="car-swatch" data-car-color="graphite" title="Graphite" style="background:#64748b"></button>
-        </div>
-      </div>
 
       <div class="modal-actions trip-modal-actions">
         <button id="theme-reset-btn" type="button" class="btn-soft">Reset Default</button>
@@ -313,13 +300,13 @@
           </div>
         </div>
 
-        <!-- Rotating Geometric MG ZS EV Stage -->
+        <!-- Rotating Car Studio Render -->
         <div class="stage-viewport">
           <div class="stage-glow" aria-hidden="true"></div>
-          <div id="car-img-fl" class="car-render geo-slot active" data-angle="fl"></div>
-          <div id="car-img-fr" class="car-render geo-slot" data-angle="fr"></div>
-          <div id="car-img-rr" class="car-render geo-slot" data-angle="rr"></div>
-          <div id="car-img-rl" class="car-render geo-slot" data-angle="rl"></div>
+          <img id="car-img-fl" class="car-render active" src="/static/img/mg_fl.jpg" alt="MG ZS EV Front Left view" draggable="false" />
+          <img id="car-img-fr" class="car-render" src="/static/img/mg_fr.jpg" alt="MG ZS EV Front Right view" draggable="false" />
+          <img id="car-img-rr" class="car-render" src="/static/img/mg_rr.jpg" alt="MG ZS EV Rear Right view" draggable="false" />
+          <img id="car-img-rl" class="car-render" src="/static/img/mg_rl.jpg" alt="MG ZS EV Rear Left view" draggable="false" />
 
           <button id="rotate-prev" type="button" class="arrow-fab left" aria-label="Rotate car left">
             <svg viewBox="0 0 24 24" class="svg-icon sm"><path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -926,7 +913,6 @@
     </button>
   </nav>
 
-  <script src="/static/car_art.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>
