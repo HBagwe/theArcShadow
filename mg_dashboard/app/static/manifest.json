@@ -1,0 +1,10 @@
+{
+  "name": "MG ZS EV India Live Dashboard",
+  "short_name": "MG ZS EV",
+  "description": "Real-time telemetry dashboard for MG ZS EV (MG i-SMART India)",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090d14",
+  "theme_color": "#090d14",
+  "orientation": "portrait-primary"
+}

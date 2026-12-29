@@ -10,6 +10,7 @@ venv/
 
 # Environment and Secrets
 .env
+market_agent_data/
 
 # IDE files
 .idea/

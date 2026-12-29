@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="en" data-theme="auto">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#080c13" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="MG ZS EV" />
+  <title>MG ZS EV • Live Telemetry Dashboard</title>
+  <link rel="manifest" href="/static/manifest.json" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("mg-theme");
+        if (saved === "light" || saved === "dark" || saved === "auto") {
+          document.documentElement.setAttribute("data-theme", saved);
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- Auth Overlay -->
+  <div id="auth-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+    <div class="modal-card">
+      <div class="modal-brand">
+        <span class="mg-badge">MG</span>
+        <div>
+          <h2 id="auth-title">Dashboard Locked</h2>
+          <p class="muted">Enter your dashboard passcode to view live vehicle telemetry.</p>
+        </div>
+      </div>
+      <form id="auth-form" autocomplete="off">
+        <label class="field-label" for="auth-token-input">Passcode</label>
+        <input id="auth-token-input" type="password" placeholder="Enter dashboard passcode" required />
+        <p id="auth-error" class="form-error hidden"></p>
+        <button type="submit" class="btn btn-primary btn-full">Unlock Dashboard</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal for Remote Controls -->
+  <div id="confirm-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-card">
+      <h2 id="confirm-title">Confirm Action</h2>
+      <p id="confirm-body" class="muted">Send this command to your MG ZS EV?</p>
+      <div class="modal-actions">
+        <button id="confirm-cancel" type="button" class="btn btn-ghost">Cancel</button>
+        <button id="confirm-ok" type="button" class="btn btn-primary">Send Command</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <div class="app-shell">
+    <!-- Sticky Header -->
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="mg-badge" aria-hidden="true">MG</div>
+        <div>
+          <div class="title-row">
+            <h1 id="vehicle-name">MG ZS EV</h1>
+            <span id="vehicle-vin" class="vin-tag">—</span>
+          </div>
+          <div class="subtitle-row">
+            <span id="stream-dot" class="pulse-dot offline" title="Live stream status"></span>
+            <span id="last-updated-text">Waiting for telemetry…</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="state-pill" class="status-pill demo">CONNECTING</span>
+
+        <!-- Theme Switcher: Auto (System) / Light / Dark -->
+        <div class="theme-switch" role="group" aria-label="Color theme">
+          <button type="button" class="theme-btn" data-theme-choice="auto" title="Match device system theme" aria-label="System theme">
+            <svg viewBox="0 0 24 24" class="icon-sm" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 20h8M12 16v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <span>Auto</span>
+          </button>
+          <button type="button" class="theme-btn" data-theme-choice="light" title="Light theme" aria-label="Light theme">
+            <svg viewBox="0 0 24 24" class="icon-sm" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+          <button type="button" class="theme-btn" data-theme-choice="dark" title="Dark theme" aria-label="Dark theme">
+            <svg viewBox="0 0 24 24" class="icon-sm" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+
+        <button id="refresh-btn" type="button" class="btn btn-secondary">
+          <svg viewBox="0 0 24 24" class="icon" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span id="refresh-label">Refresh</span>
+        </button>
+        <button id="logout-btn" type="button" class="btn btn-ghost hidden">Lock</button>
+      </div>
+    </header>
+
+    <!-- Context Banner (Demo Controls OR Connection Alerts) -->
+    <section id="context-banner" class="banner hidden">
+      <div class="banner-text">
+        <strong id="banner-title">Status</strong>
+        <span id="banner-message"></span>
+      </div>
+      <div id="demo-controls" class="scenario-pills hidden" aria-label="Demo scenario selector">
+        <button type="button" class="pill-btn" data-scenario="charging">Charging</button>
+        <button type="button" class="pill-btn" data-scenario="driving">Driving</button>
+        <button type="button" class="pill-btn" data-scenario="parked">Parked</button>
+      </div>
+    </section>
+
+    <!-- At-a-Glance Summary Strip -->
+    <section class="summary-strip" aria-label="Quick vehicle summary">
+      <div class="summary-tile" id="sum-battery">
+        <span class="sum-icon">🔋</span>
+        <div>
+          <span class="sum-label">Battery</span>
+          <strong id="sum-soc-val">--%</strong>
+        </div>
+      </div>
+      <div class="summary-tile" id="sum-range">
+        <span class="sum-icon">🛣️</span>
+        <div>
+          <span class="sum-label">Est. Range</span>
+          <strong id="sum-range-val">-- km</strong>
+        </div>
+      </div>
+      <div class="summary-tile" id="sum-lock">
+        <span class="sum-icon" id="sum-lock-icon">🔒</span>
+        <div>
+          <span class="sum-label">Security</span>
+          <strong id="sum-lock-val">--</strong>
+        </div>
+      </div>
+      <div class="summary-tile" id="sum-charge">
+        <span class="sum-icon">⚡</span>
+        <div>
+          <span class="sum-label">Charging</span>
+          <strong id="sum-charge-val">--</strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Dashboard Grid -->
+    <main class="grid">
+      <!-- HERO: Rotating 3D Car Showcase + Lock Status + Wheel Angles -->
+      <article class="card card-showcase">
+        <div class="card-head">
+          <div>
+            <h2>Vehicle View</h2>
+            <p id="car-subtitle" class="card-sub">Drag or tap a wheel side to rotate</p>
+          </div>
+          <div class="head-controls">
+            <div class="view-toggle" role="tablist" aria-label="Vehicle visualization mode">
+              <button type="button" class="seg-btn active" data-view-mode="turntable">3D View</button>
+              <button type="button" class="seg-btn" data-view-mode="schematic">Top-Down</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3D Rotating Wheel-Side Image Stage -->
+        <div id="turntable-panel" class="turntable-panel">
+          <div id="car-stage" class="car-stage locked" tabindex="0" aria-label="Interactive rotating MG ZS EV view">
+            <!-- Lock / Unlock Live Overlay -->
+            <div id="stage-lock-badge" class="stage-lock-badge locked">
+              <span class="lock-dot"></span>
+              <span id="stage-lock-icon">🔒</span>
+              <span id="stage-lock-text">LOCKED</span>
+            </div>
+
+            <!-- Active Wheel Corner Pill -->
+            <div id="stage-angle-badge" class="stage-angle-badge">
+              <span id="active-wheel-label">Front Left</span>
+              <strong id="active-wheel-psi">-- PSI</strong>
+            </div>
+
+            <!-- Car Angles -->
+            <div id="car-viewport" class="car-viewport">
+              <img id="car-img-fl" class="car-angle-img active" src="/static/img/mg_fl.jpg" alt="MG ZS EV Front-Left wheel view" draggable="false" />
+              <img id="car-img-fr" class="car-angle-img" src="/static/img/mg_fr.jpg" alt="MG ZS EV Front-Right wheel view" draggable="false" />
+              <img id="car-img-rr" class="car-angle-img" src="/static/img/mg_rr.jpg" alt="MG ZS EV Rear-Right wheel view" draggable="false" />
+              <img id="car-img-rl" class="car-angle-img" src="/static/img/mg_rl.jpg" alt="MG ZS EV Rear-Left wheel view" draggable="false" />
+              <div class="turntable-ring" aria-hidden="true"></div>
+            </div>
+
+            <!-- Rotate Prev / Next Arrows -->
+            <button id="rotate-prev" type="button" class="stage-arrow stage-arrow-left" aria-label="Rotate left">
+              <svg viewBox="0 0 24 24" class="icon"><path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button id="rotate-next" type="button" class="stage-arrow stage-arrow-right" aria-label="Rotate right">
+              <svg viewBox="0 0 24 24" class="icon"><path d="M9 18l6-6-6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+
+          <!-- Wheel Side Selector Bar (Interactive TPMS + Angle Switcher) -->
+          <div class="wheel-selector-bar">
+            <button type="button" class="wheel-btn active" data-wheel="fl">
+              <span class="wheel-pos">FL</span>
+              <span class="wheel-name">Front Left</span>
+              <strong id="wpsi-fl">-- PSI</strong>
+            </button>
+            <button type="button" class="wheel-btn" data-wheel="fr">
+              <span class="wheel-pos">FR</span>
+              <span class="wheel-name">Front Right</span>
+              <strong id="wpsi-fr">-- PSI</strong>
+            </button>
+            <button type="button" class="wheel-btn" data-wheel="rl">
+              <span class="wheel-pos">RL</span>
+              <span class="wheel-name">Rear Left</span>
+              <strong id="wpsi-rl">-- PSI</strong>
+            </button>
+            <button type="button" class="wheel-btn" data-wheel="rr">
+              <span class="wheel-pos">RR</span>
+              <span class="wheel-name">Rear Right</span>
+              <strong id="wpsi-rr">-- PSI</strong>
+            </button>
+          </div>
+
+          <div class="turntable-footer">
+            <div id="openings-summary" class="status-chips">
+              <span class="mini-chip">All doors, boot &amp; windows closed</span>
+            </div>
+            <button id="autorotate-btn" type="button" class="btn btn-ghost btn-sm" aria-pressed="false">
+              <svg viewBox="0 0 24 24" class="icon-sm"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span id="autorotate-label">Auto-Rotate</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Top-Down Doors & TPMS Schematic Panel -->
+        <div id="schematic-panel" class="schematic-panel hidden">
+          <div class="schematic-wrap">
+            <div class="tpms-col">
+              <div id="tpms-fl" class="tpms-badge"><span>FL</span><strong>-- PSI</strong></div>
+              <div id="tpms-rl" class="tpms-badge"><span>RL</span><strong>-- PSI</strong></div>
+            </div>
+
+            <svg viewBox="0 0 180 280" class="car-svg" role="img" aria-label="MG ZS EV top-down door and window status">
+              <path id="part-bonnet" d="M52,24 Q90,10 128,24 L132,76 L48,76 Z" class="car-panel"/>
+              <rect id="light-left" x="48" y="22" width="18" height="7" rx="3" class="car-light"/>
+              <rect id="light-right" x="114" y="22" width="18" height="7" rx="3" class="car-light"/>
+              <rect x="44" y="74" width="92" height="148" rx="18" class="car-body"/>
+              <path d="M54,82 L126,82 L120,114 L60,114 Z" class="car-glass"/>
+              <rect id="part-sunroof" x="62" y="122" width="56" height="58" rx="8" class="car-glass"/>
+              <path d="M60,188 L120,188 L126,214 L54,214 Z" class="car-glass"/>
+              <path id="part-boot" d="M48,216 L132,216 L128,256 Q90,268 52,256 Z" class="car-panel"/>
+              <rect id="part-fl-door" x="32" y="88" width="10" height="56" rx="4" class="car-door"/>
+              <rect id="part-fr-door" x="138" y="88" width="10" height="56" rx="4" class="car-door"/>
+              <rect id="part-rl-door" x="32" y="150" width="10" height="54" rx="4" class="car-door"/>
+              <rect id="part-rr-door" x="138" y="150" width="10" height="54" rx="4" class="car-door"/>
+              <rect x="26" y="42" width="14" height="36" rx="6" class="car-wheel"/>
+              <rect x="140" y="42" width="14" height="36" rx="6" class="car-wheel"/>
+              <rect x="26" y="198" width="14" height="36" rx="6" class="car-wheel"/>
+              <rect x="140" y="198" width="14" height="36" rx="6" class="car-wheel"/>
+              <circle cx="90" cy="151" r="15" class="lock-ring"/>
+              <text id="svg-lock-glyph" x="90" y="156" text-anchor="middle" font-size="13">🔒</text>
+            </svg>
+
+            <div class="tpms-col">
+              <div id="tpms-fr" class="tpms-badge"><span>FR</span><strong>-- PSI</strong></div>
+              <div id="tpms-rr" class="tpms-badge"><span>RR</span><strong>-- PSI</strong></div>
+            </div>
+          </div>
+          <div id="openings-summary-2" class="status-chips centered-chips">
+            <span class="mini-chip">All doors, boot &amp; windows closed</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- Battery & Range Card -->
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>Battery &amp; Range</h2>
+            <p id="battery-subtitle" class="card-sub">50.3 kWh high-voltage pack</p>
+          </div>
+          <span id="charge-state-chip" class="chip">IDLE</span>
+        </div>
+
+        <div class="gauge-wrap">
+          <svg viewBox="0 0 220 220" class="soc-gauge" role="img" aria-label="Battery state of charge">
+            <defs>
+              <linearGradient id="socGradGood" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#06b6d4"/>
+                <stop offset="100%" stop-color="#10b981"/>
+              </linearGradient>
+              <linearGradient id="socGradWarn" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#fbbf24"/>
+                <stop offset="100%" stop-color="#f97316"/>
+              </linearGradient>
+              <linearGradient id="socGradLow" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#fb7185"/>
+                <stop offset="100%" stop-color="#ef4444"/>
+              </linearGradient>
+            </defs>
+            <circle cx="110" cy="110" r="90" class="gauge-track"/>
+            <circle id="soc-arc" cx="110" cy="110" r="90" class="gauge-arc"
+                    stroke-dasharray="565.48" stroke-dashoffset="140"/>
+          </svg>
+          <div class="gauge-center">
+            <div id="soc-value" class="gauge-value">--%</div>
+            <div class="gauge-sub">State of Charge</div>
+            <div id="charge-bolt" class="charge-bolt hidden">⚡ Charging</div>
+          </div>
+        </div>
+
+        <div class="kv-grid">
+          <div class="kv highlight-kv"><span>Est. Range</span><strong id="range-value">-- km</strong></div>
+          <div class="kv"><span>Energy Stored</span><strong id="energy-value">-- kWh</strong></div>
+          <div class="kv"><span>Odometer</span><strong id="odometer-value">-- km</strong></div>
+          <div class="kv"><span>Est. Full Charge</span><strong id="eta-value">--</strong></div>
+        </div>
+      </article>
+
+      <!-- Charging Telemetry -->
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>Charging</h2>
+            <p id="charging-headline" class="card-sub">Checking charger state…</p>
+          </div>
+          <span id="plug-chip" class="chip">UNPLUGGED</span>
+        </div>
+
+        <div class="kpi-row">
+          <div class="kpi">
+            <span class="kpi-label">Charge Power</span>
+            <span id="chg-power" class="kpi-value accent">0.00 <small>kW</small></span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Time Left</span>
+            <span id="chg-remaining" class="kpi-value">--</span>
+          </div>
+        </div>
+
+        <div class="kv-grid">
+          <div class="kv"><span>Charger Voltage</span><strong id="chg-voltage">-- V</strong></div>
+          <div class="kv"><span>Charger Current</span><strong id="chg-current">-- A</strong></div>
+          <div class="kv"><span>HV Pack Voltage</span><strong id="pack-voltage">-- V</strong></div>
+          <div class="kv"><span>HV Pack Current</span><strong id="pack-current">-- A</strong></div>
+          <div class="kv"><span>Elapsed Time</span><strong id="chg-elapsed">--</strong></div>
+          <div class="kv"><span>Since Last Charge</span><strong id="since-charge">-- km</strong></div>
+          <div class="kv kv-wide"><span>Charger / Station</span><strong id="chg-station">Not connected</strong></div>
+        </div>
+      </article>
+
+      <!-- Climate, 12V Battery & Diagnostics -->
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>Climate &amp; 12V Health</h2>
+            <p class="card-sub">Cabin comfort &amp; auxiliary battery</p>
+          </div>
+          <span id="climate-chip" class="chip">AC OFF</span>
+        </div>
+
+        <div class="kpi-row">
+          <div class="kpi">
+            <span class="kpi-label">Cabin Temp</span>
+            <span id="int-temp" class="kpi-value">-- <small>°C</small></span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Outside Temp</span>
+            <span id="ext-temp" class="kpi-value">-- <small>°C</small></span>
+          </div>
+        </div>
+
+        <div class="aux-block">
+          <div class="aux-header">
+            <span>12V Auxiliary Battery <em id="aux-verdict" class="verdict-tag"></em></span>
+            <strong id="aux-voltage">-- V</strong>
+          </div>
+          <div class="bar-track">
+            <div id="aux-bar" class="bar-fill" style="width: 0%"></div>
+          </div>
+          <div class="bar-labels">
+            <span>11.5V Low</span>
+            <span>12.6V Healthy</span>
+            <span>14.5V Charging</span>
+          </div>
+        </div>
+
+        <div class="kv-grid">
+          <div class="kv"><span>Status</span><strong id="motion-status">--</strong></div>
+          <div class="kv"><span>Handbrake</span><strong id="handbrake-status">--</strong></div>
+          <div class="kv"><span>Headlights</span><strong id="lights-status">--</strong></div>
+          <div class="kv"><span>Alerts</span><strong id="alerts-status">0</strong></div>
+          <div class="kv"><span>Data Source</span><strong id="source-server">--</strong></div>
+          <div class="kv"><span>Next Auto Check</span><strong id="next-poll">--</strong></div>
+        </div>
+      </article>
+
+      <!-- Remote Controls -->
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>Quick Controls</h2>
+            <p class="card-sub">Confirmation required before sending</p>
+          </div>
+          <span id="controls-chip" class="chip">LOCKED</span>
+        </div>
+        <p id="controls-hint" class="muted small hint-line">
+          Disabled for safety. Set MG_ENABLE_CONTROLS=true and MG_CONTROL_PIN in .env to enable.
+        </p>
+        <div class="control-grid">
+          <button type="button" class="control-btn" data-action="lock" data-label="Lock all doors">
+            <span class="ctrl-icon">🔒</span>
+            <span>Lock</span>
+          </button>
+          <button type="button" class="control-btn" data-action="unlock" data-label="Unlock all doors">
+            <span class="ctrl-icon">🔓</span>
+            <span>Unlock</span>
+          </button>
+          <button type="button" class="control-btn" data-action="climate_on" data-label="Start cabin AC pre-conditioning">
+            <span class="ctrl-icon">❄️</span>
+            <span>AC On</span>
+          </button>
+          <button type="button" class="control-btn" data-action="climate_off" data-label="Stop cabin AC">
+            <span class="ctrl-icon">🌀</span>
+            <span>AC Off</span>
+          </button>
+          <button type="button" class="control-btn control-wide" data-action="find_my_car" data-label="Flash lights and honk horn (Find My Car)">
+            <span class="ctrl-icon">📍</span>
+            <span>Find My Car</span>
+          </button>
+        </div>
+      </article>
+
+      <!-- GPS Location -->
+      <article class="card card-span-2">
+        <div class="card-head">
+          <div>
+            <h2>Location &amp; GPS</h2>
+            <p class="card-sub">Last reported coordinates from vehicle</p>
+          </div>
+          <span id="gps-chip" class="chip">NO FIX</span>
+        </div>
+
+        <div class="gps-layout">
+          <div class="gps-row">
+            <div class="compass" aria-hidden="true">
+              <div id="compass-needle" class="compass-needle"></div>
+              <span class="compass-n">N</span>
+            </div>
+            <div class="gps-details">
+              <div id="gps-coords" class="coords">-- , --</div>
+              <div class="gps-sub">
+                <span>Speed: <strong id="gps-speed">-- km/h</strong></span>
+                <span>Heading: <strong id="gps-heading">--°</strong></span>
+                <span>Alt: <strong id="gps-alt">-- m</strong></span>
+                <span>Sats: <strong id="gps-sats">--</strong></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="gps-actions">
+            <a id="gmaps-link" class="btn btn-secondary btn-sm disabled" target="_blank" rel="noopener noreferrer">Google Maps</a>
+            <a id="osm-link" class="btn btn-secondary btn-sm disabled" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>
+            <button id="toggle-map-btn" type="button" class="btn btn-ghost btn-sm">Preview Map</button>
+          </div>
+        </div>
+
+        <div id="map-embed-wrap" class="map-embed hidden">
+          <iframe id="osm-iframe" title="Vehicle location map" loading="lazy" referrerpolicy="no-referrer"></iframe>
+        </div>
+      </article>
+
+      <!-- Real-Time History Charts -->
+      <article class="card card-span-full">
+        <div class="card-head">
+          <div>
+            <h2>Telemetry History</h2>
+            <p class="card-sub">Trends stored locally in SQLite</p>
+          </div>
+          <div class="range-tabs" role="tablist" aria-label="History window">
+            <button type="button" class="tab-btn" data-hours="6">6H</button>
+            <button type="button" class="tab-btn active" data-hours="24">24H</button>
+            <button type="button" class="tab-btn" data-hours="168">7D</button>
+          </div>
+        </div>
+
+        <div class="charts-grid">
+          <div class="chart-box">
+            <div class="chart-head">
+              <span>Battery SoC (%)</span>
+              <strong id="chart-soc-latest">--%</strong>
+            </div>
+            <div id="chart-soc" class="chart-svg-host"></div>
+          </div>
+          <div class="chart-box">
+            <div class="chart-head">
+              <span>Charging Power (kW)</span>
+              <strong id="chart-power-latest">-- kW</strong>
+            </div>
+            <div id="chart-power" class="chart-svg-host"></div>
+          </div>
+          <div class="chart-box">
+            <div class="chart-head">
+              <span>Estimated Range (km)</span>
+              <strong id="chart-range-latest">-- km</strong>
+            </div>
+            <div id="chart-range" class="chart-svg-host"></div>
+          </div>
+          <div class="chart-box">
+            <div class="chart-head">
+              <span>12V Auxiliary Battery (V)</span>
+              <strong id="chart-aux-latest">-- V</strong>
+            </div>
+            <div id="chart-aux" class="chart-svg-host"></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Activity Log -->
+      <article class="card card-span-full">
+        <div class="card-head">
+          <div>
+            <h2>Recent Activity</h2>
+            <p class="card-sub">Connection updates &amp; command log</p>
+          </div>
+          <span id="subscribers-label" class="muted small">1 viewer connected</span>
+        </div>
+        <ul id="events-list" class="events-list">
+          <li class="muted small">No events recorded yet.</li>
+        </ul>
+      </article>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

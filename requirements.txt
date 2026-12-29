@@ -8,3 +8,5 @@ requests>=2.31.0
 pytz>=2024.1
 google-genai>=0.1.0
 openai>=1.30.0
+growwapi>=1.5.0
+pyotp>=2.9.0

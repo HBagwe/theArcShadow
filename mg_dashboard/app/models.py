@@ -1,0 +1,192 @@
+"""Pydantic schemas for normalized MG ZS EV India telemetry & API responses."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+ConnectionState = Literal[
+    "demo",
+    "starting",
+    "polling",
+    "connected",
+    "saved",
+    "mfa_required",
+    "login_rejected",
+    "unreachable",
+    "error",
+]
+
+
+class VehicleInfo(BaseModel):
+    vin_masked: str
+    name: str
+    brand: str | None = "MG"
+    model: str | None = "ZS EV"
+    model_year: str | None = None
+    color_name: str | None = None
+    series: str | None = None
+
+
+class CapabilitiesInfo(BaseModel):
+    climate: bool = False
+    door_lock: bool = False
+    find_my_car: bool = False
+    tailgate: bool = False
+    sunroof: bool = False
+    heated_seats: bool = False
+    window_param_ids: list[int] = Field(default_factory=list)
+
+
+class TyrePressures(BaseModel):
+    front_left_psi: float | None = None
+    front_right_psi: float | None = None
+    rear_left_psi: float | None = None
+    rear_right_psi: float | None = None
+    monitor_status: int | None = None
+
+
+class OpeningsStatus(BaseModel):
+    locked: bool | None = None
+    handbrake: bool | None = None
+    driver_door_open: bool | None = None
+    passenger_door_open: bool | None = None
+    rear_left_door_open: bool | None = None
+    rear_right_door_open: bool | None = None
+    boot_open: bool | None = None
+    bonnet_open: bool | None = None
+    driver_window_open: bool | None = None
+    passenger_window_open: bool | None = None
+    rear_left_window_open: bool | None = None
+    rear_right_window_open: bool | None = None
+    sunroof_open: bool | None = None
+
+
+class LightsStatus(BaseModel):
+    side_lights_on: bool | None = None
+    dipped_beam_on: bool | None = None
+    main_beam_on: bool | None = None
+
+
+class ChargeInfo(BaseModel):
+    is_charging: bool = False
+    is_plugged_in: bool = False
+    charging_type: int | None = None
+    charging_phase: int | None = None
+    soc: float | None = None
+    range_km: float | None = None
+    charging_voltage: float | None = None
+    charging_current: float | None = None
+    charging_power_kw: float | None = None
+    battery_energy_kwh: float | None = None
+    total_battery_capacity_kwh: float | None = None
+    working_voltage: float | None = None
+    working_current: float | None = None
+    charge_time_elapsed_s: int | None = None
+    charge_time_remaining_min: int | None = None
+    estimated_completion_time: int | None = None
+    charging_pile_id: str | None = None
+    charging_pile_supplier: str | None = None
+    distance_since_last_charge_km: float | None = None
+    power_usage_since_last_charge_kwh: float | None = None
+    mileage_of_day_raw: int | None = None
+    power_usage_of_day_raw: int | None = None
+    last_charge_ending_power_kwh: float | None = None
+    status_time: int | None = None
+
+
+class GpsInfo(BaseModel):
+    latitude: float | None = None
+    longitude: float | None = None
+    altitude_m: int | None = None
+    heading_deg: int | None = None
+    speed_kmh: float | None = None
+    hdop: int | None = None
+    satellites: int | None = None
+    gps_status: str | None = None
+    position_time: int | None = None
+
+
+class TelemetrySnapshot(BaseModel):
+    timestamp: int
+    status_time: int | None = None
+    is_saved: bool = False
+    is_demo: bool = False
+    server: str | None = None
+    soc: float | None = None
+    range_km: float | None = None
+    odometer_km: float | None = None
+    aux_battery_voltage: float | None = None
+    interior_temperature: float | None = None
+    exterior_temperature: float | None = None
+    climate_running: bool | None = None
+    is_moving: bool = False
+    can_bus_active: bool | None = None
+    power_mode_raw: int | None = None
+    engine_status_raw: int | None = None
+    front_left_seat_heat_level: int | None = None
+    front_right_seat_heat_level: int | None = None
+    current_journey_id: int | None = None
+    current_journey_distance_raw: int | None = None
+    vehicle_alerts: list[list[int]] = Field(default_factory=list)
+    openings: OpeningsStatus = Field(default_factory=OpeningsStatus)
+    tyres: TyrePressures = Field(default_factory=TyrePressures)
+    lights: LightsStatus = Field(default_factory=LightsStatus)
+    charge: ChargeInfo | None = None
+    gps: GpsInfo | None = None
+
+
+class HistoryPoint(BaseModel):
+    timestamp: int
+    soc: float | None = None
+    range_km: float | None = None
+    charging_power_kw: float | None = None
+    aux_battery_voltage: float | None = None
+    interior_temperature: float | None = None
+    exterior_temperature: float | None = None
+    odometer_km: float | None = None
+    is_charging: bool = False
+    speed_kmh: float | None = None
+    is_demo: bool = False
+
+
+class EventEntry(BaseModel):
+    id: int | None = None
+    timestamp: int
+    level: str
+    category: str
+    message: str
+
+
+class ControlResult(BaseModel):
+    ok: bool
+    action: str
+    message: str
+    demo: bool = False
+
+
+class DashboardConfigInfo(BaseModel):
+    demo_mode: bool
+    controls_enabled: bool
+    has_control_pin: bool
+    prefer_saved_status: bool
+    poll_interval_seconds: int
+    manual_refresh_cooldown_seconds: int
+    auth_enabled: bool
+    server_mode: str
+
+
+class DashboardStateResponse(BaseModel):
+    connection_state: ConnectionState
+    status_message: str
+    last_updated: int | None = None
+    next_poll_at: int | None = None
+    manual_cooldown_remaining_s: int = 0
+    vehicle: VehicleInfo
+    capabilities: CapabilitiesInfo
+    telemetry: TelemetrySnapshot | None = None
+    config: DashboardConfigInfo
+    active_subscribers: int = 0
+    recent_events: list[EventEntry] = Field(default_factory=list)
+    meta: dict[str, Any] = Field(default_factory=dict)

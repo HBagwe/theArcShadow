@@ -8,5 +8,17 @@ services:
     envVars:
       - key: TELEGRAM_BOT_TOKEN
         sync: false
+      - key: TELEGRAM_ADMIN_CHAT_ID
+        sync: false
       - key: GEMINI_API_KEY
+        sync: false
+      - key: TRADING_MODE
+        value: live
+      - key: EXECUTION_APPROVAL_MODE
+        value: semi_auto
+      - key: GROWW_API_KEY
+        sync: false
+      - key: GROWW_API_SECRET
+        sync: false
+      - key: GROWW_TOTP_SECRET
         sync: false

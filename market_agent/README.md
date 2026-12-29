@@ -1,83 +1,63 @@
-# 🌐 Global, US & Dalal Street Stock Market AI Agent
+# 🌐 Global, US & Dalal Street Stock Market AI Agent + Groww Automated Trading
 
-An institutional-grade market intelligence agent and daily trading copilot. It tracks global stock markets (Americas, Europe, Asia-Pacific, India, Commodities, Yields, VIX, DXY, Crypto), generates deep **Global Market Insights**, scans both **Indian Equities (NSE)** and **US Equities (NYSE/NASDAQ)** for daily high-probability trade setups, provides **Indian Index Options (CE/PE)** strike price ladders, and features a **Real-Time Opportunity Radar**, **Sector Rotation Heatmap**, **Interactive Telegram Inline Buttons**, and direct **TradingView** chart links.
+An institutional-grade market intelligence agent, automated **Groww Broker (NSE Equity MIS)** trading system, and daily trading copilot. It tracks global stock markets, scans **Indian Equities (NSE)** and **US Equities (NYSE/NASDAQ)** for high-probability setups, generates risk-sized **MIS trade proposals** with **1-tap Telegram Approve/Reject**, manages **Stop-Loss / Trailing SL / Targets**, and supports safe **Paper Trading** out of the box with a 1-setting switch to **Live Groww Trading**.
 
 ---
 
-## ⚡ Core Institutional Features
+## ⚡ Core Institutional & Trading Features
 
-1. **Global Stock Markets Deep Insights (`/global`)**:
-   - Tracks Americas (`S&P 500`, `Nasdaq`, `Dow Jones`, `Russell 2000`), Europe (`FTSE 100`, `DAX`, `CAC 40`), and Asia-Pacific (`Nikkei 225`, `Hang Seng`, `KOSPI`, `Shanghai`, `Nifty 50`).
-   - Computes multi-timeframe returns (`1D`, `5D`, `1M`) and `20-EMA` trend status for every market.
-   - Evaluates **Macro Risk Regime**: `CBOE VIX`, `US 10Y Treasury Yield`, `US Dollar Index (DXY)`, `Brent Crude`, `Gold`, and `Bitcoin`.
-   - Identifies **US Style Flow** (Tech/AI Growth vs Value/Cyclicals vs Small-caps) and cross-market spillover impact.
+1. **Groww Broker Integration (`groww_broker.py`)**:
+   - Uses the official `growwapi` SDK (`NSE` / `CASH` / `MIS` & `SL-M` protective orders).
+   - Supports **TOTP authentication** (`pyotp`, unattended daily refresh) and **API Key + Secret** / direct token flows with daily 6:00 AM IST expiry awareness.
+   - Built-in **Paper Trading Simulator** (`market_agent_data/paper_ledger.json`) using live market prices (`yfinance` / Groww LTP) so you can test safely at ₹0 risk.
 
-2. **Daily US Stock Market Scanner (`/us` & `/usstock`)**:
-   - Scans 38 top liquid US equities (`NVDA`, `AAPL`, `MSFT`, `AMZN`, `GOOGL`, `META`, `TSLA`, `AMD`, `AVGO`, `PLTR`, `JPM`, `LLY`, etc.).
-   - Tracks Wall Street leading/lagging **Sector ETFs** (`XLK`, `SMH`, `XLF`, `XLE`, `XLV`, `XLY`, `XLI`).
-   - Suggests daily **US Momentum/Intraday** and **US Swing Trade** setups in USD (`$`) with exact Entry, Stop-Loss, Target 1, Target 2, Risk:Reward, and direct TradingView chart links.
-   - Deep single-stock dossier (`/usstock NVDA` or `/stock NVDA`) with Market Cap, P/E, Wall St Analyst Price Target, EMAs, RSI, and Pivots.
-
-3. **Interactive Inline Keyboard Interface**:
-   - 1-tap interactive buttons in Telegram:
-     - `[🇮🇳 India Stock Picks]` `[🇺🇸 US Stock Picks]`
-     - `[🌍 Global Insights]` `[🔥 Real-Time Radar]`
-     - `[📊 Nifty Options]` `[🏦 Bank Nifty Options]`
-     - `[🗺️ Sector Heatmap]` `[🌐 Macro Pulse]`
-     - `[📰 Market News]` `[🌅 Morning Memo]`
-
-4. **Real-Time Opportunity Radar (`/radar`)**:
-   - **News Catalyst Matcher**: Scans breaking news headlines, detects mentioned corporate stocks, cross-references their technical chart setup, and generates real-time news-backed trade ideas.
-   - **Institutional Volume Surges**: Detects stocks with unusual volume expansion breaking out near multi-month swing highs.
-
-5. **Indian Index Options Trading Engine (`/options`) & NSE Sector Heatmap (`/sectors`)**:
-   - Supports **NIFTY 50**, **BANK NIFTY**, **FIN NIFTY**, **BSE SENSEX** with India VIX regime, ATM/ITM/OTM strike ladders, and real-time CE/PE Entry & Exit setups.
+2. **AI Trade Engine & Risk Manager (`ai_trade_engine.py`)**:
+   - **Semi-Auto (Default)**: Sends risk-sized MIS proposals to Telegram with `[✅ Approve]` / `[❌ Skip]` inline buttons.
+   - **Full-Auto (Optional)**: Executes qualified setups automatically during NSE hours (`09:20–14:50 IST`).
+   - **Strict Risk Guardrails**:
+     - Per-trade risk sizing (`RISK_PER_TRADE_PCT=1.0%`)
+     - Max simultaneous positions (`MAX_OPEN_POSITIONS=3`)
+     - Max capital allocation per stock (`MAX_POSITION_ALLOC_PCT=25%`)
+     - Daily loss circuit breaker (`MAX_DAILY_LOSS_PCT=2.5%` auto-engages Kill Switch)
+     - 1-minute SL / Target 1 (Trails SL to breakeven) / Target 2 monitor + `15:10 IST` MIS auto square-off.
 
 ---
 
 ## 📱 Telegram Bot Commands Reference
 
+### 🤖 Automated Groww Trading Commands
 | Command | Action |
 |---|---|
-| `/start` or `/help` | Interactive dashboard with quick-action inline buttons |
-| `/global` | Global stock markets deep insights (1D/5D/1M, 20EMA trend, VIX, DXY, Yields, Insights) |
-| `/us` | Daily US stock market picks (Momentum & Swing setups in USD) + US Sectors |
-| `/usstock <TICKER>` | Deep US stock technical & fundamental dossier (e.g. `/usstock NVDA`, `/usstock AAPL`) |
-| `/usnews` | Latest Wall Street & US stock market headlines |
-| `/radar` | Real-Time Opportunity Radar (News catalysts + Institutional volume breakouts) |
-| `/sectors` | NSE Sector Rotation Heatmap & institutional flow rankings |
-| `/calc <CAPITAL> <RISK%> <ENTRY> <SL>` | Exact position size, share quantity & risk calculator |
-| `/options` | Indian Index Options Overview (Nifty, Bank Nifty, Fin Nifty, Sensex) + VIX |
-| `/options <INDEX>` | Deep strike ladder (ATM/ITM/OTM), CE/PE entry condition, SL, targets |
-| `/trade` | Today's top high-probability Intraday & Swing NSE stock picks with TradingView links |
-| `/stock <TICKER>` | Full technical dossier for any Indian or US stock (e.g. `/stock RELIANCE` or `/stock NVDA`) |
-| `/market` | Global markets snapshot table |
-| `/news` | Top India, US & Global financial headlines |
-| `/briefing` | Comprehensive AI Pre-Market Morning Intelligence Memo |
-| `/subscribe` | Subscribe to automated daily **08:30 AM IST** (India) & **07:15 PM IST** (US Pre-Open) alerts |
-| `/unsubscribe` | Stop automated notifications |
-| `/status` | Agent health, scheduler status, subscriber count |
+| `/setadmin` | Lock trade execution & approvals to your personal Telegram Chat ID |
+| `/autotrade` | Scan NSE now & generate 1-tap MIS trade proposals |
+| `/portfolio` | View funds, open MIS positions & live MTM P&L |
+| `/orders` | View today's order book & Groww connection status |
+| `/buy <SYMBOL> <QTY>` / `/sell <SYMBOL> <QTY>` | Create a 1-tap manual MIS order with 1% protective SL |
+| `/squareoff <SYMBOL\|ALL>` | Exit open intraday position(s) immediately |
+| `/mode [paper\|live\|semi_auto\|full_auto]` | Switch execution or approval mode |
+| `/kill` / `/resume` | Instant emergency kill switch to block/resume new orders |
+| `/resetpaper [CAPITAL]` | Reset simulated paper trading account |
 
 ---
 
 ## 🚀 Quick Start & CLI Usage
 
 ```bash
-# Deep Global Stock Market Insights
-./.venv/bin/python -m market_agent.main --global
+# 1. Run unit tests (Paper Trading, Risk Guardrails & Mocked Live Groww)
+./.venv/bin/python -m unittest -v market_agent/test_trading_setup.py
 
-# Daily US Stock Market Picks & Leading US Sectors
-./.venv/bin/python -m market_agent.main --us
+# 2. Check Groww broker status, mode & funds
+./.venv/bin/python -m market_agent.main --broker-status
 
-# Single US Stock Technical & Fundamental Dossier
-./.venv/bin/python -m market_agent.main --usstock NVDA
+# 3. Run end-to-end Paper Trading verification
+./.venv/bin/python -m market_agent.main --trading-test
 
-# Wall Street & US Market News
-./.venv/bin/python -m market_agent.main --usnews
+# 4. Scan NSE for risk-sized MIS AI trade proposals
+./.venv/bin/python -m market_agent.main --scan-trade
 
-# Real-Time Opportunity Radar (News-driven trades + volume breakouts)
-./.venv/bin/python -m market_agent.main --radar
-
-# Full Health Check
+# 5. Full System Health Check
 ./.venv/bin/python -m market_agent.main --test
+
+# 6. Start Telegram Bot + Automated Intraday Trading Scheduler
+./.venv/bin/python -m market_agent.main --bot
 ```

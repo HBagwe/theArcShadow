@@ -1,5 +1,5 @@
 """
-Main CLI & Master Orchestrator for Global & Indian Market Agent.
+Main CLI & Master Orchestrator for Global & Indian Market Agent + Groww AI Trading.
 """
 import os
 import sys
@@ -17,6 +17,8 @@ from market_agent.options_engine import OptionsTradingEngine
 from market_agent.sector_tracker import SectorTracker
 from market_agent.realtime_scanner import RealtimeMarketScanner
 from market_agent.us_market_scanner import USGlobalMarketEngine
+from market_agent.groww_broker import GrowwBrokerClient
+from market_agent.ai_trade_engine import AITradeEngine
 
 
 class CloudHealthCheckHandler(BaseHTTPRequestHandler):
@@ -26,7 +28,7 @@ class CloudHealthCheckHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
-        self.wfile.write(b'{"status": "ok", "agent": "market_agent", "version": "1.3.0"}')
+        self.wfile.write(b'{"status": "ok", "agent": "market_agent", "version": "2.0.0"}')
 
     def do_HEAD(self):
         self.send_response(200)
@@ -102,115 +104,147 @@ def run_full_report():
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Global, US & Indian Stock Market AI Agent"
+        description="Global, US & Indian Stock Market AI Agent + Groww Automated Trading"
     )
-    parser.add_argument(
-        "--report", "--briefing",
-        action="store_true",
-        help="Generate and display full Daily Global, US & India Briefing"
-    )
-    parser.add_argument(
-        "--broadcast",
-        action="store_true",
-        help="Broadcast daily morning briefing (India + Global + US) to all Telegram subscribers"
-    )
-    parser.add_argument(
-        "--broadcast-us",
-        action="store_true",
-        help="Broadcast US Wall Street Pre-Open & Global Insights briefing to all Telegram subscribers"
-    )
-    parser.add_argument(
-        "--global-insights", "--global",
-        dest="global_insights",
-        action="store_true",
-        help="Display deep Global Stock Market Insights (Americas, Europe, Asia, VIX, DXY, Yields)"
-    )
-    parser.add_argument(
-        "--us", "--usstocks",
-        dest="us_stocks",
-        action="store_true",
-        help="Scan and display today's Top US Stock Picks (NYSE/NASDAQ) & US Sectors"
-    )
-    parser.add_argument(
-        "--usstock",
-        type=str,
-        help="Analyze a single US stock (e.g. --usstock NVDA or --usstock AAPL)"
-    )
-    parser.add_argument(
-        "--usnews",
-        action="store_true",
-        help="Display latest Wall Street & US Stock Market News"
-    )
-    parser.add_argument(
-        "--radar",
-        action="store_true",
-        help="Scan live news-driven catalyst trades & volume breakout radar"
-    )
-    parser.add_argument(
-        "--sectors",
-        action="store_true",
-        help="Display NSE Sector Rotation Heatmap"
-    )
-    parser.add_argument(
-        "--options",
-        action="store_true",
-        help="Display Indian Index Options Pulse (Nifty, Bank Nifty, Fin Nifty, Sensex) + VIX"
-    )
-    parser.add_argument(
-        "--options-index",
-        type=str,
-        help="Display strike ladder & real-time entry/exit signals for an index (e.g. NIFTY or BANKNIFTY)"
-    )
-    parser.add_argument(
-        "--calc",
-        nargs=4,
-        metavar=("CAPITAL", "RISK_PCT", "ENTRY", "SL"),
-        help="Calculate exact position size & risk (e.g. --calc 100000 1 2500 2450)"
-    )
-    parser.add_argument(
-        "--market",
-        action="store_true",
-        help="Display Global Markets Snapshot (Wall St, Asia, Europe, Commodities)"
-    )
-    parser.add_argument(
-        "--news",
-        action="store_true",
-        help="Display latest Financial News Headlines"
-    )
-    parser.add_argument(
-        "--trade",
-        action="store_true",
-        help="Scan and display today's Top Intraday & Swing Trade Picks (NSE)"
-    )
-    parser.add_argument(
-        "--stock",
-        type=str,
-        help="Analyze a single Indian or US stock (e.g. --stock RELIANCE or --stock NVDA)"
-    )
-    parser.add_argument(
-        "--bot",
-        action="store_true",
-        help="Launch Telegram Bot polling mode with automated daily morning & US pre-open scheduler"
-    )
-    parser.add_argument(
-        "--whatsapp",
-        action="store_true",
-        help="Send / Simulate daily market briefing over WhatsApp"
-    )
-    parser.add_argument(
-        "--test",
-        action="store_true",
-        help="Run comprehensive health check on all components"
-    )
+    parser.add_argument("--report", "--briefing", action="store_true", help="Generate and display full Daily Global, US & India Briefing")
+    parser.add_argument("--broadcast", action="store_true", help="Broadcast daily morning briefing (India + Global + US) to all Telegram subscribers")
+    parser.add_argument("--broadcast-us", action="store_true", help="Broadcast US Wall Street Pre-Open & Global Insights briefing to all Telegram subscribers")
+    parser.add_argument("--global-insights", "--global", dest="global_insights", action="store_true", help="Display deep Global Stock Market Insights")
+    parser.add_argument("--us", "--usstocks", dest="us_stocks", action="store_true", help="Scan and display today's Top US Stock Picks (NYSE/NASDAQ)")
+    parser.add_argument("--usstock", type=str, help="Analyze a single US stock (e.g. --usstock NVDA)")
+    parser.add_argument("--usnews", action="store_true", help="Display latest Wall Street & US Stock Market News")
+    parser.add_argument("--radar", action="store_true", help="Scan live news-driven catalyst trades & volume breakout radar")
+    parser.add_argument("--sectors", action="store_true", help="Display NSE Sector Rotation Heatmap")
+    parser.add_argument("--options", action="store_true", help="Display Indian Index Options Pulse")
+    parser.add_argument("--options-index", type=str, help="Display strike ladder & real-time entry/exit signals for an index")
+    parser.add_argument("--calc", nargs=4, metavar=("CAPITAL", "RISK_PCT", "ENTRY", "SL"), help="Calculate exact position size & risk")
+    parser.add_argument("--market", action="store_true", help="Display Global Markets Snapshot")
+    parser.add_argument("--news", action="store_true", help="Display latest Financial News Headlines")
+    parser.add_argument("--trade", action="store_true", help="Scan and display today's Top Intraday & Swing Trade Picks (NSE)")
+    parser.add_argument("--stock", type=str, help="Analyze a single Indian or US stock")
+    parser.add_argument("--broker-status", action="store_true", help="Check Groww API connection, trading mode (paper/live), and risk guardrails")
+    parser.add_argument("--setup-groww", action="store_true", help="Interactive setup wizard to save & verify your Groww API credentials in .env")
+    parser.add_argument("--scan-trade", action="store_true", help="Generate risk-sized NSE MIS AI trade proposals")
+    parser.add_argument("--portfolio", action="store_true", help="Display Paper/Live Groww funds, open MIS positions, and MTM P&L")
+    parser.add_argument("--squareoff", action="store_true", help="Square off all open Paper/Live MIS positions")
+    parser.add_argument("--trading-test", action="store_true", help="Run end-to-end Paper Trading simulation test")
+    parser.add_argument("--bot", action="store_true", help="Launch Telegram Bot polling mode with automated Groww MIS trading & daily scheduler")
+    parser.add_argument("--whatsapp", action="store_true", help="Send / Simulate daily market briefing over WhatsApp")
+    parser.add_argument("--test", action="store_true", help="Run comprehensive health check on all components")
 
     args = parser.parse_args()
 
-    # Default action if no arguments provided
     if len(sys.argv) == 1 or args.report:
         run_full_report()
         return
 
-    if args.broadcast:
+    if args.setup_groww:
+        from pathlib import Path
+        import getpass
+        print("🔐 GROWW LIVE TRADING API SETUP WIZARD")
+        print("-" * 45)
+        print("1. Open https://groww.in/trade-api/api-keys and enable Trading API.")
+        print("2. Choose auth type: [1] API Key + TOTP Secret (Recommended for auto-trading) or [2] API Key + API Secret")
+        choice = input("Select auth type (1 or 2): ").strip()
+        api_key = input("Enter GROWW_API_KEY: ").strip()
+        totp_sec = ""
+        api_sec = ""
+        if choice == "1":
+            totp_sec = getpass.getpass("Enter GROWW_TOTP_SECRET (hidden): ").strip()
+        else:
+            api_sec = getpass.getpass("Enter GROWW_API_SECRET (hidden): ").strip()
+
+        env_path = Path(".env")
+        updates = {
+            "TRADING_MODE": "live",
+            "GROWW_API_KEY": api_key,
+            "GROWW_TOTP_SECRET": totp_sec,
+            "GROWW_API_SECRET": api_sec,
+        }
+        lines = env_path.read_text().splitlines() if env_path.exists() else []
+        seen_k = set()
+        out_lines = []
+        for ln in lines:
+            stripped = ln.strip()
+            if stripped and not stripped.startswith("#") and "=" in stripped:
+                k = stripped.split("=", 1)[0].strip()
+                if k in updates:
+                    out_lines.append(f"{k}={updates[k]}")
+                    seen_k.add(k)
+                    continue
+            out_lines.append(ln)
+        for k, v in updates.items():
+            if k not in seen_k:
+                out_lines.append(f"{k}={v}")
+        env_path.write_text("\n".join(out_lines) + "\n")
+        print("✅ Credentials saved to .env with TRADING_MODE=live! Run --broker-status in a fresh command to verify.")
+        return
+
+    if args.broker_status:
+        broker = GrowwBrokerClient()
+        status = broker.get_status()
+        print("🏦 GROWW BROKER & TRADING STATUS")
+        print("-" * 40)
+        for k, v in status.items():
+            if k != "profile":
+                print(f"• {k}: {v}")
+        try:
+            funds = broker.get_funds()
+            print(f"• available_cash: ₹{funds.get('available_cash', 0):,.2f}")
+            print(f"• margin_used: ₹{funds.get('margin_used', 0):,.2f}")
+        except Exception as e:
+            print(f"• funds: Unavailable ({e})")
+
+    elif args.scan_trade:
+        engine = AITradeEngine()
+        res = engine.generate_intraday_proposals(max_proposals=3)
+        print(f"🤖 {res.get('reason')}")
+        for prop in res.get("proposals", []):
+            print("\n" + "-" * 50)
+            print(engine.format_proposal_card(prop))
+
+    elif args.portfolio:
+        engine = AITradeEngine()
+        print(engine.format_portfolio_text())
+
+    elif args.squareoff:
+        broker = GrowwBrokerClient()
+        results = broker.square_off_all(reason="CLI_SQUAREOFF")
+        if not results:
+            print("ℹ️ No open positions to square off.")
+        for r in results:
+            print(r)
+
+    elif args.trading_test:
+        print("🧪 Running End-to-End Paper Trading Engine Verification...")
+        broker = GrowwBrokerClient()
+        if broker.get_mode() != "paper":
+            print("❌ --trading-test only runs in paper mode for safety.")
+            return
+        broker.reset_paper_ledger(100000.0)
+        engine = AITradeEngine(broker=broker)
+        manual = engine.create_manual_proposal("RELIANCE", "BUY", 2)
+        assert manual.get("ok"), f"Manual proposal failed: {manual}"
+        prop = manual["proposal"]
+        print(f"✅ Proposal created: {prop['proposal_id']} ({prop['symbol']} {prop['side']} {prop['quantity']} @ ₹{prop['entry']})")
+
+        exec_res = engine.execute_proposal(prop["proposal_id"])
+        assert exec_res.get("ok"), f"Order execution failed: {exec_res}"
+        print(f"✅ Paper MIS Order executed: {exec_res['order_id']} @ ₹{exec_res['fill_price']}")
+
+        positions = broker.get_positions()
+        assert len(positions) == 1, f"Expected 1 open position, got {len(positions)}"
+        print(f"✅ Open position verified: {positions[0]['symbol']} | Unrealized: ₹{positions[0]['unrealized_pnl']}")
+
+        sq = broker.square_off_position("RELIANCE", reason="TEST_EXIT")
+        assert sq.get("ok"), f"Square-off failed: {sq}"
+        print(f"✅ Position squared off: Realized P&L ₹{sq['pnl']:,.2f}")
+
+        funds = broker.get_funds()
+        print(f"✅ Ledger reconciled: Cash ₹{funds['available_cash']:,.2f} | Margin Used ₹{funds['margin_used']:,.2f}")
+        print("🎉 Paper Trading Engine end-to-end test PASSED!")
+
+    elif args.broadcast:
         bot = TelegramMarketBot()
         print("📢 Triggering manual broadcast to all Telegram subscribers...")
         res = bot.broadcast_daily_briefing()
@@ -351,6 +385,10 @@ def main():
         sec_eng = SectorTracker()
         sec_data = sec_eng.get_sector_heatmap()
         print(f"✅ Sector Heatmap functional ({len(sec_data.get('sectors', []))} sectors tracked)")
+
+        broker = GrowwBrokerClient()
+        b_status = broker.get_status()
+        print(f"✅ Groww Broker Module functional (Mode: {b_status['trading_mode']}, SDK: {b_status['sdk_installed']}, Status: {b_status['groww_message']})")
 
         bot = TelegramMarketBot()
         status = bot.test_connection()
