@@ -91,11 +91,42 @@
     document.querySelectorAll(".preset-swatch").forEach((b) => {
       b.classList.toggle("active", !portalPrefs.customAccent && b.dataset.preset === portalPrefs.preset);
     });
+    document.querySelectorAll(".car-swatch").forEach((b) => {
+      b.classList.toggle("active", b.dataset.carColor === portalPrefs.carColor);
+    });
     $("custom-accent-input").value = portalPrefs.accent;
     $("custom-accent-hex").textContent = portalPrefs.accent;
 
+    renderGeoCarAngles();
     if (cachedHistoryPoints.length) renderCharts();
     if (cachedTrips.length) drawTripEffChart(cachedTrips);
+  }
+
+  function renderGeoCarAngles() {
+    if (!window.MgGeoCar) return;
+    const t = currentState ? currentState.telemetry : null;
+    const lg = t ? t.lights : {};
+    const ty = t ? t.tyres : {};
+    const c = t ? t.charge : null;
+    const lightsOn = Boolean(lg.dipped_beam_on || lg.main_beam_on || lg.side_lights_on);
+    const isCharging = Boolean(c && c.is_charging);
+    const psiMap = {
+      fl: ty.front_left_psi,
+      fr: ty.front_right_psi,
+      rl: ty.rear_left_psi,
+      rr: ty.rear_right_psi,
+    };
+    WHEEL_ORDER.forEach((angle) => {
+      const slot = $(`car-img-${angle}`);
+      if (!slot) return;
+      slot.innerHTML = window.MgGeoCar.renderAngle(angle, {
+        carColor: portalPrefs.carColor,
+        accentColor: portalPrefs.accent,
+        lightsOn,
+        isCharging,
+        activeAlert: classifyPsi(psiMap[angle]),
+      });
+    });
   }
 
   function initTheme() {
@@ -160,6 +191,13 @@
       savePrefs();
       applyPrefs();
     });
+    document.querySelectorAll(".car-swatch").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        portalPrefs.carColor = btn.dataset.carColor;
+        savePrefs();
+        applyPrefs();
+      });
+    });
     $("theme-reset-btn").addEventListener("click", () => {
       portalPrefs = { ...DEFAULT_PREFS };
       savePrefs();
@@ -169,8 +207,9 @@
 
     if (window.matchMedia) {
       window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
-        if (portalPrefs.mode === "auto" && cachedHistoryPoints.length) {
-          renderCharts();
+        if (portalPrefs.mode === "auto") {
+          renderGeoCarAngles();
+          if (cachedHistoryPoints.length) renderCharts();
         }
       });
     }
@@ -524,6 +563,7 @@
     const lightsOn = Boolean(lg.dipped_beam_on || lg.main_beam_on || lg.side_lights_on);
     togglePanel("light-left", lightsOn, "on");
     togglePanel("light-right", lightsOn, "on");
+    renderGeoCarAngles();
 
     $("openings-summary").innerHTML = openList.length === 0
       ? `<span class="mini-pill ok">All doors, boot &amp; windows closed</span>`
