@@ -460,35 +460,40 @@
     const lockPill = $("hero-lock-pill");
     stage.classList.remove("locked", "unlocked");
     lockPill.classList.remove("locked", "unlocked", "unknown");
+    const tdLockGroup = $("td-lock-group");
     if (locked === true) {
       stage.classList.add("locked");
       lockPill.classList.add("locked");
       $("hero-lock-icon").innerHTML = LOCK_SVG;
       $("hero-lock-text").textContent = "Locked";
       setTag("lock-chip", "Locked", "good");
-      $("svg-lock-glyph").textContent = "L";
+      if (tdLockGroup) tdLockGroup.classList.remove("unlocked");
+      $("svg-lock-glyph").innerHTML = `<rect x="2.5" y="7.5" width="11" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5 7.5V5.5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>`;
     } else if (locked === false) {
       stage.classList.add("unlocked");
       lockPill.classList.add("unlocked");
       $("hero-lock-icon").innerHTML = UNLOCK_SVG;
       $("hero-lock-text").textContent = "Unlocked";
       setTag("lock-chip", "Unlocked", "warn");
-      $("svg-lock-glyph").textContent = "U";
+      if (tdLockGroup) tdLockGroup.classList.add("unlocked");
+      $("svg-lock-glyph").innerHTML = `<rect x="2.5" y="7.5" width="11" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5 7.5V5.5a3 3 0 0 1 5.6-1.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>`;
     } else {
       lockPill.classList.add("unknown");
       $("hero-lock-icon").innerHTML = LOCK_SVG;
       $("hero-lock-text").textContent = "Unknown";
       setTag("lock-chip", "Unknown", "");
-      $("svg-lock-glyph").textContent = "?";
+      if (tdLockGroup) tdLockGroup.classList.remove("unlocked");
+      $("svg-lock-glyph").innerHTML = `<rect x="2.5" y="7.5" width="11" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5 7.5V5.5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>`;
     }
 
-    // Wheel Pills + Vehicle Schematic TPMS
+    // Wheel Pills + Vehicle Blueprint TPMS Cards
     const wheelVals = {
       fl: ty.front_left_psi,
       fr: ty.front_right_psi,
       rl: ty.rear_left_psi,
       rr: ty.rear_right_psi,
     };
+    const wheelNames = { fl: "Front Left", fr: "Front Right", rl: "Rear Left", rr: "Rear Right" };
     const validPsis = Object.values(wheelVals).filter((x) => x !== null && x !== undefined);
     const avgPsi = validPsis.length ? validPsis.reduce((a, b) => a + b, 0) / validPsis.length : null;
     Object.entries(wheelVals).forEach(([k, psi]) => {
@@ -500,10 +505,22 @@
         pill.classList.remove("ok", "warn", "low");
         if (tone) pill.classList.add(tone);
       }
-      const node = $(`tpms-${k}`);
-      if (node) {
-        node.innerHTML = `<span>${k.toUpperCase()}</span><strong>${psi !== null && psi !== undefined ? `${fmt(psi, 1)} PSI` : "--"}</strong>`;
-        node.className = tone ? `tpms-node ${tone}` : "tpms-node";
+      const wheelRect = $(`td-wheel-${k}`);
+      if (wheelRect) {
+        wheelRect.setAttribute("class", tone ? `td-wheel ${tone}` : "td-wheel");
+      }
+      const card = $(`tpms-${k}`);
+      if (card) {
+        const statusLabel = psi === null || psi === undefined
+          ? "—"
+          : psi < 29 ? "Low" : psi > 45 ? "High" : tone === "warn" ? (psi < 31 ? "Low" : "High") : "OK";
+        const pct = psi !== null && psi !== undefined ? Math.max(8, Math.min(100, ((psi - 22) / 28) * 100)) : 0;
+        card.className = tone ? `tpms-card ${tone}` : "tpms-card";
+        card.innerHTML = `
+          <div class="tpms-card-head"><span>${wheelNames[k]}</span><em class="tpms-status">${statusLabel}</em></div>
+          <div class="tpms-reading"><strong>${psi !== null && psi !== undefined ? fmt(psi, 1) : "--"}</strong><small>PSI</small></div>
+          <div class="tpms-bar"><i style="width:${pct.toFixed(0)}%"></i></div>
+        `;
       }
     });
 
