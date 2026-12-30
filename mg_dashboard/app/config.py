@@ -64,6 +64,7 @@ class Settings:
     ev_tariff_inr_per_kwh: float = 8.0
     petrol_price_inr_per_l: float = 104.0
     petrol_kmpl_baseline: float = 12.0
+    reg_number: str = "MH-04-MN-6594"
 
     @property
     def has_mg_credentials(self) -> bool:
@@ -118,4 +119,5 @@ def load_settings() -> Settings:
         ev_tariff_inr_per_kwh=_as_float(os.getenv("EV_TARIFF_INR_PER_KWH"), 8.0, minimum=0.0),
         petrol_price_inr_per_l=_as_float(os.getenv("PETROL_PRICE_INR_PER_L"), 104.0, minimum=0.0),
         petrol_kmpl_baseline=_as_float(os.getenv("PETROL_KMPL_BASELINE"), 12.0, minimum=1.0),
+        reg_number=os.getenv("MG_REG_NUMBER", "MH-04-MN-6594").strip() or "MH-04-MN-6594",
     )

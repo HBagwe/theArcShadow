@@ -175,6 +175,7 @@ class DashboardConfigInfo(BaseModel):
     manual_refresh_cooldown_seconds: int
     auth_enabled: bool
     server_mode: str
+    reg_number: str = "MH-04-MN-6594"
 
 
 class TripRecord(BaseModel):

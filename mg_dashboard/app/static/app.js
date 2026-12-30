@@ -400,6 +400,9 @@
     // Header
     const carTitle = v.brand && v.model ? `${v.brand} ${v.model}` : (v.name || "MG ZS EV");
     $("vehicle-name").textContent = carTitle;
+    const regNum = cfg.reg_number || "MH-04-MN-6594";
+    $("reg-plate-text").textContent = regNum;
+    $("diag-reg-num").textContent = regNum;
     $("vehicle-vin").textContent = v.vin_masked || "—";
     $("header-meta").textContent = [
       v.color_name,

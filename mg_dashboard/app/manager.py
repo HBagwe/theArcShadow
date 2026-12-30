@@ -77,6 +77,7 @@ class DashboardManager:
             manual_refresh_cooldown_seconds=self.settings.manual_refresh_cooldown_seconds,
             auth_enabled=self.settings.auth_enabled,
             server_mode=self.settings.mg_server,
+            reg_number=self.settings.reg_number,
         )
 
     def current_state(self) -> DashboardStateResponse:
