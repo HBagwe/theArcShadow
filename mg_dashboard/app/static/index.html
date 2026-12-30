@@ -37,7 +37,25 @@
   <div id="auth-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="auth-title">
     <div class="modal-card">
       <div class="modal-brand">
-        <div class="brand-mark">MG</div>
+        <div class="brand-mark brand-logo" aria-label="MG logo">
+          <svg viewBox="0 0 64 64" class="mg-logo-svg" role="img" aria-label="MG">
+            <defs>
+              <linearGradient id="mgChromeA" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#f8fafc"/>
+                <stop offset="48%" stop-color="#cbd5e1"/>
+                <stop offset="100%" stop-color="#64748b"/>
+              </linearGradient>
+              <linearGradient id="mgBgA" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#1e293b"/>
+                <stop offset="100%" stop-color="#090d16"/>
+              </linearGradient>
+            </defs>
+            <polygon points="20,4 44,4 60,20 60,44 44,60 20,60 4,44 4,20" fill="url(#mgBgA)" stroke="url(#mgChromeA)" stroke-width="3.6" stroke-linejoin="miter"/>
+            <polygon points="21.5,8.5 42.5,8.5 55.5,21.5 55.5,42.5 42.5,55.5 21.5,55.5 8.5,42.5 8.5,21.5" fill="none" stroke="url(#mgChromeA)" stroke-width="1.2" opacity="0.65"/>
+            <path d="M14,44 V20 H19.5 L24,33.5 L28.5,20 H34 V44 H29.5 V28.5 L25.6,39.5 H22.4 L18.5,28.5 V44 Z" fill="url(#mgChromeA)"/>
+            <path d="M50,26.5 C48.4,22.5 45.2,20 41.2,20 C35.8,20 35.8,20 35.8,32 C35.8,44 35.8,44 41.4,44 C46.4,44 49.8,40.8 50,35.6 V31.2 H42.5 V35.2 H45.7 C45.4,38.1 43.9,39.6 41.6,39.6 C39.9,39.6 39.8,38.2 39.8,32 C39.8,25.8 40,24.4 41.7,24.4 C43.7,24.4 45.1,25.5 45.9,27.8 Z" fill="url(#mgChromeA)"/>
+          </svg>
+        </div>
         <div>
           <h2 id="auth-title">MG ZS EV</h2>
           <p class="muted">Enter your dashboard passcode to continue</p>
@@ -210,7 +228,25 @@
     <!-- Minimal App Top Header -->
     <header class="app-header">
       <div class="header-left">
-        <div class="brand-mark sm">MG</div>
+        <div class="brand-mark sm brand-logo" aria-label="MG logo">
+          <svg viewBox="0 0 64 64" class="mg-logo-svg" role="img" aria-label="MG">
+            <defs>
+              <linearGradient id="mgChrome" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#f8fafc"/>
+                <stop offset="48%" stop-color="#cbd5e1"/>
+                <stop offset="100%" stop-color="#64748b"/>
+              </linearGradient>
+              <linearGradient id="mgBg" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#1e293b"/>
+                <stop offset="100%" stop-color="#090d16"/>
+              </linearGradient>
+            </defs>
+            <polygon points="20,4 44,4 60,20 60,44 44,60 20,60 4,44 4,20" fill="url(#mgBg)" stroke="url(#mgChrome)" stroke-width="3.6" stroke-linejoin="miter"/>
+            <polygon points="21.5,8.5 42.5,8.5 55.5,21.5 55.5,42.5 42.5,55.5 21.5,55.5 8.5,42.5 8.5,21.5" fill="none" stroke="url(#mgChrome)" stroke-width="1.2" opacity="0.65"/>
+            <path d="M14,44 V20 H19.5 L24,33.5 L28.5,20 H34 V44 H29.5 V28.5 L25.6,39.5 H22.4 L18.5,28.5 V44 Z" fill="url(#mgChrome)"/>
+            <path d="M50,26.5 C48.4,22.5 45.2,20 41.2,20 C35.8,20 35.8,20 35.8,32 C35.8,44 35.8,44 41.4,44 C46.4,44 49.8,40.8 50,35.6 V31.2 H42.5 V35.2 H45.7 C45.4,38.1 43.9,39.6 41.6,39.6 C39.9,39.6 39.8,38.2 39.8,32 C39.8,25.8 40,24.4 41.7,24.4 C43.7,24.4 45.1,25.5 45.9,27.8 Z" fill="url(#mgChrome)"/>
+          </svg>
+        </div>
         <div class="header-title-stack">
           <div class="header-title-line">
             <h1 id="vehicle-name">MG ZS EV</h1>

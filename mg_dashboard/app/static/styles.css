@@ -378,7 +378,19 @@ html, body {
   place-items: center;
   flex-shrink: 0;
 }
-.brand-mark.sm { width: 38px; height: 38px; border-radius: 12px; font-size: 0.8rem; }
+.brand-mark.sm { width: 40px; height: 40px; border-radius: 12px; font-size: 0.8rem; }
+.brand-mark.brand-logo {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+}
+.mg-logo-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.25));
+}
 :root[data-theme="dark"] .brand-mark {
   background: linear-gradient(135deg, #1d4ed8, #0284c7);
   border-color: rgba(255, 255, 255, 0.16);
